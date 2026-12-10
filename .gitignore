@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+test-results/
+android/.gradle/
+android/local.properties
+ios/App/Pods/
+ios/App/build/
+*.log
+android/app/build/
+android/build/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+artifacts/

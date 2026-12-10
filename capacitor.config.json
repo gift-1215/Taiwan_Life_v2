@@ -1,0 +1,8 @@
+{
+  "appId": "com.taiwanlife.forest",
+  "appName": "森嶼",
+  "webDir": "dist",
+  "backgroundColor": "#edf0e7",
+  "ios": { "contentInset": "never", "backgroundColor": "#edf0e7" },
+  "android": { "backgroundColor": "#edf0e7", "allowMixedContent": false }
+}

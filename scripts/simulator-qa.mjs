@@ -1,0 +1,15 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+const run = promisify(execFile);
+const device = process.env.SIMULATOR_UDID || 'AA17C1A7-F8AD-4072-AD10-C73BC1C1B824';
+const app = process.env.SIMULATOR_APP || '/private/tmp/taiwan-life-ios-build/Build/Products/Debug-iphonesimulator/App.app';
+await mkdir('test-results', { recursive: true });
+await run('xcrun', ['simctl', 'terminate', device, 'com.taiwanlife.forest']).catch(() => {});
+await run('xcrun', ['simctl', 'install', device, app]);
+const { stdout } = await run('xcrun', ['simctl', 'launch', device, 'com.taiwanlife.forest']);
+console.log(stdout.trim());
+await new Promise(resolve => setTimeout(resolve, 20000));
+await run('xcrun', ['simctl', 'io', device, 'screenshot', path.resolve('test-results/ios-app.png')]);
+console.log('iPhone simulator launched the native app; screenshot saved to test-results/ios-app.png.');
