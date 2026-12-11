@@ -724,16 +724,23 @@ export class IslandScene {
     const animationTime=this.age+index*1.32+terrain.seed*.87;
     const airborne=behavior==='fly' && track.space.perches.length>0;
     const fromBranch=airborne?Math.sqrt(Math.min(...track.space.perches.map(point=>point.distanceToSquared(motion.point)))):0;
-    const flightWeight=airborne?THREE.MathUtils.smoothstep(fromBranch,.13,.54):1;
+    const flightWeight=airborne?THREE.MathUtils.smoothstep(fromBranch,.08,.42):1;
     const onLand=!track.space.airspace && !resident.waterside && !motion.sea &&
       Math.abs(model.position.y-this.landUnder(model.position.x,model.position.z))<.53;
-    if(onLand && !motion.pitch){
+    if(airborne && flightWeight>.02){
+      const climbAngle = -Math.asin(clamp(motion.heading.y, -.75, .75));
+      model.rotation.x = clamp(climbAngle * .72, -.42, .42) * flightWeight;
+      const bank = clamp(-(model.userData.rig?.turnRate ?? 0) * .18, -.42, .42);
+      model.rotation.z = bank * flightWeight;
+    } else if(onLand && !motion.pitch){
       const {x,z}=model.position;
-      const width=.42, forward=.55, s=Math.sin(model.rotation.y), c=Math.cos(model.rotation.y);
+      const forward=.55, s=Math.sin(model.rotation.y), c=Math.cos(model.rotation.y);
       const pitch=this.landUnder(x+s*forward,z+c*forward)-this.landUnder(x-s*forward,z-c*forward);
-      const roll=this.landUnder(x+c*width,z-s*width)-this.landUnder(x-c*width,z+s*width);
-      model.rotation.x=clamp(-Math.atan(pitch/(forward*2)),-.59,.59);
-      model.rotation.z=clamp(Math.atan(roll/(width*2)),-.47,.47);
+      // Gravity keeps animals upright (zero sideways roll); only gentle uphill/downhill pitch.
+      const targetPitch = clamp(-Math.atan(pitch/(forward*2)) * .42, -.20, .20);
+      resident.slopePitch = resident.initialized ? THREE.MathUtils.lerp(resident.slopePitch ?? targetPitch, targetPitch, .18) : targetPitch;
+      model.rotation.x = resident.slopePitch;
+      model.rotation.z = 0;
     }
     poseAnimal(model,behavior,animationTime,pace,motion.distance,alert,resident.alertLook??0,flightWeight,motion.actionTime,gait);
     // A standing bear balances against gravity, not the slope: its body comes upright while each
@@ -759,7 +766,7 @@ export class IslandScene {
     if (planting) groundFeet(model,sole,foot=>!rearing||!foot.front);
     if(onLand){
       // Recheck after planting the feet again: a bent uphill leg can need more room.
-      let allowance=.38*model.scale.x;
+      let allowance=.55*model.scale.x;
       for(let pass=0;pass<3;pass++){
         const lift=this.collisions.groundLift(readBody(model));
         if(lift<=.003 || lift+.010>allowance) break;

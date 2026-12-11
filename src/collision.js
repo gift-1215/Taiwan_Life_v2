@@ -40,8 +40,32 @@ export function attachBodyColliders(model, volumes = []) {
     ));
   }
   model.updateWorldMatrix(true,true);
+  let skinnedCount = 0;
   model.traverse(mesh=>{
-    if(!mesh.isMesh || mesh.isSkinnedMesh) return;
+    if(!mesh.isMesh) return;
+    if(mesh.isSkinnedMesh){
+      skinnedCount++;
+      const targetJoint = rig?.body ?? model;
+      const relative = new Matrix4().copy(targetJoint.matrixWorld).invert().multiply(mesh.matrixWorld);
+      const box = candidate.copy(meshBounds(mesh)).applyMatrix4(relative);
+      if(!box.isEmpty()){
+        const h = box.max.y - box.min.y;
+        const splitY = box.min.y + Math.min(h * 0.28, 0.22);
+        // Lower band acts as the foot/ground-contact volume; upper band as the solid body volume
+        const footBox = new Box3(
+          new Vector3(box.min.x * 0.72, box.min.y, box.min.z * 0.78),
+          new Vector3(box.max.x * 0.72, splitY, box.max.z * 0.78),
+        );
+        const torsoBox = new Box3(
+          new Vector3(box.min.x * 0.84, splitY, box.min.z * 0.86),
+          new Vector3(box.max.x * 0.84, box.max.y * 0.94, box.max.z * 0.86),
+        );
+        const footKey = { __footProxy: true, parent: targetJoint, get visible() { return targetJoint.visible; }, get matrixWorld() { return targetJoint.matrixWorld; } };
+        jointBounds(joints, footKey, 'foot').union(footBox);
+        jointBounds(joints, targetJoint, 'body').union(torsoBox);
+      }
+      return;
+    }
     let joint=mesh.parent;
     while(joint && !moving.has(joint)) joint=joint.parent;
     if(!joint) return;
@@ -49,9 +73,9 @@ export function attachBodyColliders(model, volumes = []) {
     jointBounds(joints,joint,legJoints.has(joint)?'foot':'body').union(candidate.copy(meshBounds(mesh)).applyMatrix4(relative));
   });
   const parts=[...joints.values()];
-  model.userData.collider={ model, parts, active:[], bounds:new Box3(), sweptBounds:new Box3() };
+  model.userData.collider={ model, parts, active:[], bounds:new Box3(), sweptBounds:new Box3(), isSkinned: skinnedCount > 0 };
   const animated=[];
-  model.traverse(object=>{if(object.isGroup || object===rig?.tongue || object===rig?.throat) animated.push(object);});
+  model.traverse(object=>{if(object.isGroup || object.isBone || object===rig?.tongue || object===rig?.throat) animated.push(object);});
   model.userData.poseSnapshot={ objects:animated, values:new Float64Array(animated.length*10) };
 }
 
@@ -224,10 +248,13 @@ export class IslandCollisions {
 
   groundLift(body, water = false) {
     let lift=0;
+    const skinned = !!body.isSkinned;
     for(const {local,matrix,role} of body.active){
       const {min,max}=local;
-      const y=min.y+(max.y-min.y)*(role==='foot'?.35:.27);
-      const tolerance=role==='foot'?.092:.075;
+      const y=skinned
+        ? (role==='foot' ? min.y + 0.012 : min.y + (max.y-min.y)*0.12)
+        : min.y+(max.y-min.y)*(role==='foot'?.35:.27);
+      const tolerance=skinned ? (role==='foot' ? .012 : .025) : (role==='foot'?.092:.075);
       const x=(min.x+max.x)/2,z=(min.z+max.z)/2;
       const dx=(max.x-min.x)*.50,dz=(max.z-min.z)*.50;
       for(const [u,v] of groundProbes){

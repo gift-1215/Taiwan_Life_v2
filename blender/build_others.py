@@ -1054,14 +1054,8 @@ def build_master_gallery():
 
 
 if __name__ == "__main__":
-    for fn, label in [
-        (build_magpie, "Taiwan Blue Magpie (臺灣藍鵲)"),
-        (build_frog, "Taipei Tree Frog (臺北樹蛙)"),
-        (build_turtle, "Green Sea Turtle (綠蠵龜)"),
-        (build_salmon, "Formosan Landlocked Salmon (櫻花鉤吻鮭)"),
-        (build_whale, "Sperm Whale (抹香鯨)"),
-        (build_camphor_v3, "Camphor Tree v3 (樟樹)"),
-    ]:
-        out = fn()
-        print(f"[DONE] {label} -> {out}")
+    # v2 (2026-12-11): magpie / frog / turtle / salmon / whale are now built by build_<stem>.py
+    # (see build_all_animals.py).  The v1 builders above are kept for reference only.
+    out = build_camphor_v3()
+    print(f"[DONE] Camphor Tree v3 (樟樹) -> {out}")
     build_master_gallery()

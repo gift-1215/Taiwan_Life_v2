@@ -49,17 +49,18 @@ export function roamingSpace(area, id, worldObstacles, worldInterest = [], { air
   if (id === 'whale' || id === 'turtle' || id==='salmon') {
     return { area, id, profile, clear:()=>false, perches:[], nodes:[], anchors:[], interest:[], marine:true };
   }
-  const margin = profile.clearance + .035;
+  const margin = profile.clearance + .16;
   const blockers = worldObstacles.map(obstacle => ({ ...obstacle, x: obstacle.x - area.x, z: obstacle.z - area.z, safeX: obstacle.rx + margin, safeZ: obstacle.rz + margin }))
-    .filter(({ x, z, rx, rz }) => Math.abs(x) < area.rx + rx + 2 && Math.abs(z) < area.rz + rz + 2);
+    .filter(({ x, z, rx, rz }) => Math.abs(x) < area.rx + rx + 2.4 && Math.abs(z) < area.rz + rz + 2.4);
   const elevation = height ? (x,z)=>height(area.x+x,area.z+z) : (x,z)=>groundHeight(area,x,z);
   const inside = (x, z) => {
     const edge = boundaryDistance(area,x,z);
-    if (edge < Math.max(1.16,margin+.38)) return false;
+    if (edge < Math.max(1.24,margin+.42)) return false;
     const y = elevation(x,z);
-    if (y < SEA_LEVEL+.26 || (height && edge < 4.0 && y > groundHeight(area,x,z,area.stage)+.58)) return false;
+    if (y < SEA_LEVEL+.26 || (height && edge < 4.0 && y > groundHeight(area,x,z,area.stage)+.54)) return false;
     if (id==='leopardcat' && (y<5.30 || edge<2.8)) return false;
-    return Math.hypot(elevation(x+.43,z)-elevation(x-.43,z),elevation(x,z+.43)-elevation(x,z-.43)) < (id==='bear'?1.10:.64);
+    const slope = Math.hypot(elevation(x+.45,z)-elevation(x-.45,z),elevation(x,z+.45)-elevation(x,z-.45));
+    return slope < (id==='bear' ? .58 : .42);
   };
   const clear = (x, z) => inside(x, z) && blockers.every(blocker =>
     ((x - blocker.x) / blocker.safeX) ** 2 + ((z - blocker.z) / blocker.safeZ) ** 2 >= 1);
@@ -151,21 +152,26 @@ function flightSafe(airspace, route, from = 0) {
 }
 
 function flightRoute(airspace, start, end) {
-  const samples=Math.max(6,Math.ceil(start.distanceTo(end)/.48));
+  const horizDist = Math.hypot(end.x - start.x, end.z - start.z);
+  if (horizDist < 0.5) return null;
+  const samples=Math.max(8,Math.ceil(horizDist/.42));
   const clearance=Array.from({length:samples},(_,index)=>{
     const point=start.clone().lerp(end,index/(samples-1));
     return airspace.ceiling(point.x,point.z);
   });
-  const cruise=Math.max(start.y+.87,end.y+.87,...clearance.map(height=>height+belowFeet+.67));
-  const launch=start.clone().setY(cruise), landing=end.clone().setY(cruise);
+  const cruise=Math.max(start.y+1.25,end.y+1.25,...clearance.map(height=>height+belowFeet+.82));
   const direction=end.clone().sub(start).setY(0).normalize();
-  const curl=Math.min(.84,start.distanceTo(end)*.14);
-  const climbEnd=launch.clone().addScaledVector(direction,curl);
-  const descentStart=landing.clone().addScaledVector(direction,-curl);
-  const curve=new CurvePath();
-  curve.add(new CubicBezierCurve3(start,start.clone().lerp(launch,.58),launch,climbEnd));
-  curve.add(new LineCurve3(climbEnd,descentStart));
-  curve.add(new CubicBezierCurve3(descentStart,landing,end.clone().lerp(landing,.58),end));
+  const side=new Vector3(-direction.z, 0, direction.x);
+  const arcSweep=Math.min(1.6, horizDist * 0.16) * ((Math.sin(start.x * 3.1 + end.z * 2.3) >= 0) ? 1 : -1);
+  // Natural bird flight: forward-angled climb, sweeping glide arc, flared angled landing
+  const c1 = start.clone().addScaledVector(direction, Math.min(2.2, horizDist * 0.28)).addScaledVector(side, arcSweep * 0.55);
+  c1.y = MathUtils.lerp(start.y, cruise, 0.85);
+  const mid = start.clone().lerp(end, 0.5).addScaledVector(side, arcSweep);
+  mid.y = cruise + Math.min(0.85, horizDist * 0.08);
+  const c2 = end.clone().addScaledVector(direction, -Math.min(2.2, horizDist * 0.28)).addScaledVector(side, arcSweep * 0.55);
+  c2.y = MathUtils.lerp(end.y, cruise, 0.80);
+  const curve = new CatmullRomCurve3([start.clone(), c1, mid, c2, end.clone()]);
+  curve.arcLengthDivisions = 120;
   const route={curve,length:curve.getLength()};
   return flightSafe(airspace,route) ? route : null;
 }
@@ -397,7 +403,7 @@ export function approachMagpie(track, partner, room) {
     if(destination.distanceTo(partner.point)>12.5) break;
     const route=flightRoute(track.space.airspace,track.point.clone(),destination);
     if(!route) continue;
-    const speed=4.15;
+    const speed=6.4;
     track.phase={behavior:'flight',route,speed,distance:0,remaining:route.length/speed,destination};
     return true;
   }
@@ -427,7 +433,7 @@ function birdAction(track, light, previous, room) {
     if(!route) continue;
     const rare=track.age>=track.specialAt&&track.random()<(resting?.15:.61);
     if(rare) track.specialAt=track.age+roll(track,track.space.profile.rare);
-    const speed=roll(track,[3.2,4.4]);
+    const speed=roll(track,[5.6,7.4]);
     track.phase={ behavior:rare?'special':'flight',distance:0,route,speed,remaining:route.length/speed,destination };
     return true;
   }

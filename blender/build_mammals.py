@@ -982,9 +982,6 @@ def build_hare():
 
 
 if __name__ == "__main__":
-    build_leopardcat()
-    build_bear()
-    build_muntjac()
-    build_civet()
-    build_pangolin()
-    build_hare()
+    # v2 (2026-12-11): the animals are now built by build_<stem>.py (see build_all_animals.py).
+    # The v1 builders above are kept for reference only; running them would overwrite the v2 models.
+    print("build_mammals.py v1 builders are retired - run build_all_animals.py instead.")

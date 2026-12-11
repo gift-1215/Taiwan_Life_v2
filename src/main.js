@@ -794,6 +794,7 @@ function placeMarkers(pins,positions,action,symbol,label) {
   }
 }
 
+let ticks = 0;
 preloadAnimalModels().finally(() => {
   try {
     scene = new IslandScene(select('world'), state, {
@@ -825,19 +826,21 @@ preloadAnimalModels().finally(() => {
     const failure = document.createElement('p'); failure.className = 'scene-failure'; failure.textContent = '這個瀏覽器目前無法顯示 3D 場景。請開啟 WebGL，仍可用畫面中央的按鈕復育棲地。';
     select('world').append(failure);
   }
+  delete app.dataset.time;
+  delete select('goal-action').dataset.id;
   refreshTime(); setTab('home'); save();
-});
-const offlineEnergy=returned.energy-(returned.passage?.energy??0n);
-if (timeAway > 30_000 && offlineEnergy>0n) toast(`離開時小島累積了 ${formatAmount(offlineEnergy)} 生命力。`, 'leaf', 5200);
-if (returned.printed) toast('離開時有照片列印完成，已放入相簿。', 'images');
-if (returned.passage) announcePassage(returned.passage);
 
-let ticks = 0;
-setInterval(() => {
-  if (document.hidden || replacingStorage) return;
-  checkProgress(); refreshStats();
-  if (++ticks % 16 === 0) save();
-}, 250);
+  const offlineEnergy=returned.energy-(returned.passage?.energy??0n);
+  if (timeAway > 30_000 && offlineEnergy>0n) toast(`離開時小島累積了 ${formatAmount(offlineEnergy)} 生命力。`, 'leaf', 5200);
+  if (returned.printed) toast('離開時有照片列印完成，已放入相簿。', 'images');
+  if (returned.passage) announcePassage(returned.passage);
+
+  setInterval(() => {
+    if (document.hidden || replacingStorage) return;
+    checkProgress(); refreshStats();
+    if (++ticks % 16 === 0) save();
+  }, 250);
+});
 window.addEventListener('pagehide', () => { if (!replacingStorage) { checkProgress(); save(); } });
 document.addEventListener('visibilitychange', () => {
   if (replacingStorage) return;

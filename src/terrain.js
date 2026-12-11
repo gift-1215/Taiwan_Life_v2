@@ -275,7 +275,8 @@ function magpieForest(group,height,area) {
     airBlock(group,split);
     const support=branch.uuid;
     solidBlock(group,branch,support);
-    interest(group,'perch',px,y+.081,pz,0,0,{ yaw:Math.atan2(dx,dz) + Math.PI*.42,support });
+    // Perch sits on the branch top (twig radius ~.043 here, centre ~y+.005) minus the +.017 lift in residentPosition.
+    interest(group,'perch',px,y+.030,pz,0,0,{ yaw:Math.atan2(dx,dz) + Math.PI*.42,support });
   }
   for(const [i,[x,z,s]] of [[-8.7,-2.6,1.04],[-2.7,-2.9,1.27],[1.0,-3.17,1.10],[5.28,-2.98,1.17],[9.37,-2.43,1.11], [9.8,.8,.92]].entries()){
     smallTree(group,height,x*HABITAT_SCALE,z*HABITAT_SCALE,s,area.seed*4341+i*91,'koelreuteria');
