@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { attachSkin } from './animal-skin.js';
 import { attachBodyColliders } from './collision.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createGlbAnimal, poseGlbAnimal } from './glb-animals.js';
 
 const smooth = new THREE.SphereGeometry(1, 16, 12);
 const smallPetal = new THREE.SphereGeometry(1, 7, 5);
@@ -705,9 +706,9 @@ function riverSalmon() {
   return root;
 }
 
-const builders = { deer:muntjac, magpie, salmon:riverSalmon, frog:treeFrog, hare:formosanHare, pangolin, civet:()=>forestCat(true), leopardcat:()=>forestCat(false), bear:blackBear, turtle:greenTurtle, whale:spermWhale };
+const builders = { muntjac, magpie, salmon:riverSalmon, frog:treeFrog, hare:formosanHare, pangolin, civet:()=>forestCat(true), leopardcat:()=>forestCat(false), bear:blackBear, turtle:greenTurtle, whale:spermWhale };
 const coatColors = {
-  deer:['#ad7047','#d8af86','#5c4535','#372a26'],
+  muntjac:['#ad7047','#d8af86','#5c4535','#372a26'],
   magpie:['#466a9f','#6588ad','#282b36','#eae8d9'],
   salmon:['#9db7a2','#e1ded0','#365e50','#647258'],
   frog:['#6fae3c','#efe6b6','#4f8a2c','#d8d36a'],
@@ -727,7 +728,7 @@ function furPattern(id) {
   return ({x,y,z},normal) => {
     const coat = base.clone().lerp(belly,ease(-normal.y,.14,.89)*(id==='bear'?.42:.77));
     const ax = Math.abs(x);
-    if (id==='deer') {
+    if (id==='muntjac') {
       if (y<.43) coat.lerp(shade,(1-ease(y,.06,.40))*.86);
       if (y<.06) coat.lerp(hoof,1-ease(y,.03,.058));
       if (z<-.62) coat.lerp(blaze,ease(-normal.y,.05,.55)*ease(-z,.64,.70));
@@ -806,10 +807,12 @@ function furPattern(id) {
 }
 
 export function animalModel(id, index = 0) {
+  const glb = createGlbAnimal(id, index);
+  if (glb) return glb;
   const root = builders[id](index);
   root.userData.animal = id;
-  root.userData.rig.restHeight = id === 'deer' ? .24 : id === 'bear' ? .18 : id === 'hare' ? .14 : .09;
-  const size = { deer: 1, magpie: .9, salmon:.91, frog: .83, hare: 1.03, pangolin: .97, civet: .93, leopardcat: .92, bear: 1.23, turtle: 1.50, whale: 5.0 }[id];
+  root.userData.rig.restHeight = id === 'muntjac' ? .24 : id === 'bear' ? .18 : id === 'hare' ? .14 : .09;
+  const size = { muntjac: 1, magpie: .9, salmon:.91, frog: .83, hare: 1.03, pangolin: .97, civet: .93, leopardcat: .92, bear: 1.23, turtle: 1.50, whale: 5.0 }[id];
   const rig = root.userData.rig;
   // Finer sampling than before (about 1.6x): with the relaxed surface this removes the faceted 'grid' look.
   const resolution = ({ salmon:.019, frog: .028, pangolin: .027, bear: .054, turtle: .032, whale:.034 }[id] ?? .043) * .62;
@@ -854,7 +857,7 @@ const temperament = {
   pangolin: { look:[1.0,1.0,0], every:[3.5,7.0], reach:.22 },
   leopardcat: { look:[3.0,.70,1.2], every:[1.4,3.6], reach:.36 },
   civet: { look:[2.3,.75,1.0], every:[1.8,4.2], reach:.34 },
-  deer: { look:[3.2,.70,1.3], every:[1.2,3.4], reach:.34 },
+  muntjac: { look:[3.2,.70,1.3], every:[1.2,3.4], reach:.34 },
   hare: { look:[3.4,.70,1.3], every:[1.3,3.8], reach:.30 },
   magpie: { look:[6.0,.75,1.0], every:[.7,2.2], reach:.70 },
   frog: { look:[1.8,.85,0], every:[3.0,7.5], reach:.16 },
@@ -863,7 +866,7 @@ const temperament = {
 // larger turn would wring the skin of the neck. Values ease into the limit instead of stopping hard.
 // pitch: [lifted (negative), lowered (positive)].
 export const HEAD_LIMITS = {
-  deer: { yaw:.62, pitch:[-.62,1.12], roll:.22 },
+  muntjac: { yaw:.62, pitch:[-.62,1.12], roll:.22 },
   hare: { yaw:.55, pitch:[-.55,.80], roll:.20 },
   bear: { yaw:.55, pitch:[-.70,.95], roll:.20 },
   leopardcat: { yaw:.62, pitch:[-.55,.80], roll:.22 },
@@ -1144,7 +1147,7 @@ function basePose(model, behavior, elapsed, pace, distance, alert, look, flightW
     rig.head.rotation.x=-.17*alert;
     rig.ears.forEach(({ear,angle})=>{ear.rotation.z=angle*1.50*alert;});
   }
-  if(behavior==='deer-alert'){
+  if(behavior==='muntjac-alert'){
     rig.head.rotation.x=-.40*alert;
     rig.head.rotation.y=look*alert*.60;
   }
@@ -1162,6 +1165,10 @@ function basePose(model, behavior, elapsed, pace, distance, alert, look, flightW
 }
 
 export function poseAnimal(model, behavior, elapsed, pace = 1, distance = 0, alert = 0, look = 0, flightWeight = 1, actionTime = -1, gait = null) {
+  if (model.userData.isGlb) {
+    poseGlbAnimal(model, behavior, elapsed, pace, distance, alert, look, flightWeight, actionTime, gait);
+    return;
+  }
   const rig = model.userData.rig;
   const animal = model.userData.animal;
   rig.serial ??= ++rigSerial;
@@ -1222,7 +1229,7 @@ export function poseAnimal(model, behavior, elapsed, pace = 1, distance = 0, ale
   if (rig.tail && !rig.tailBones) {
     const flickTail = gesture(t - cycle * period - .6, 0, .07, .12, .3);
     rig.tail.rotation.y += (cycle % 3 === 0 ? .32 : 0) * flickTail - THREE.MathUtils.clamp(rig.turnRate * .2, -.35, .35);
-    if (animal === 'deer') {
+    if (animal === 'muntjac') {
       // When a muntjac flees it raises its short tail and flashes the white underside.
       const flash = follow(rig, 'tailFlash', [4, .8, 1], behavior === 'trot' || behavior === 'flee' ? 1 : alert > .6 ? .4 : 0, dt, snap);
       rig.tail.rotation.x -= 1.05 * flash;

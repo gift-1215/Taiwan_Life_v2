@@ -467,15 +467,17 @@ export function restoreSave(raw, timestamp = Date.now()) {
       state.energy=state.energy*newScale/oldScale;
       state.hearts=state.hearts*newScale/oldScale;
     }
+    const migrateAnimal = id => id === 'deer' ? 'muntjac' : id;
     const readPhoto = photo => {
       if (!photo || !validImage(photo.image) || !validTimestamp(photo.takenAt)) return null;
-      const habitat = getAnimalHabitat(photo.animal);
+      const animalId = migrateAnimal(photo.animal);
+      const habitat = getAnimalHabitat(animalId);
       if (!state.habitats[habitat?.id]) return null;
-      const behavior = getAnimal(photo.animal)?.behaviors.find(item => item.key === photo.behavior);
+      const behavior = getAnimal(animalId)?.behaviors.find(item => item.key === photo.behavior);
       if (!behavior) return null;
       const duration = photo.readyAt - photo.takenAt;
       const readyAt = Number.isSafeInteger(duration) && duration >= PHOTO_PRINT_MS && duration <= 85_000 ? photo.readyAt : photo.takenAt + PHOTO_PRINT_MS;
-      return { animal: photo.animal, behavior: behavior.key, image: photo.image, stars: behavior.stars, takenAt: photo.takenAt, readyAt };
+      return { animal: animalId, behavior: behavior.key, image: photo.image, stars: behavior.stars, takenAt: photo.takenAt, readyAt };
     };
     if (saved.photos && typeof saved.photos === 'object') {
       for (const entry of Object.values(saved.photos).slice(0, PHOTO_SLOTS)) {
@@ -485,7 +487,7 @@ export function restoreSave(raw, timestamp = Date.now()) {
         if (!state.photos[key] || state.photos[key].takenAt <= photo.takenAt) state.photos[key] = photo;
       }
     }
-    if (Array.isArray(saved.unreadPhotos)) state.unreadPhotos = [...new Set(saved.unreadPhotos.slice(0,PHOTO_SLOTS).filter(key => typeof key === 'string' && Object.hasOwn(state.photos,key)))];
+    if (Array.isArray(saved.unreadPhotos)) state.unreadPhotos = [...new Set(saved.unreadPhotos.slice(0,PHOTO_SLOTS).map(key => typeof key === 'string' ? key.replace(/^deer:/, 'muntjac:') : key).filter(key => typeof key === 'string' && Object.hasOwn(state.photos,key)))];
     state.printing = readPhoto(saved.printing);
     if (state.habitats['rain-pool'] && validTimestamp(saved.lagoon?.restoredAt) && saved.lagoon.restoredAt <= timestamp) {
       const { restoredAt, visit } = saved.lagoon;

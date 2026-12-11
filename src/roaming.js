@@ -5,7 +5,7 @@ import { randomFrom } from './models.js';
 const TAU = Math.PI * 2;
 const GRID = .64;
 const profiles = {
-  deer: { speed: .93, clearance: .91, range: [5.5, 11], rest: [7, 14], rare: [33, 66], special: [5, 9], anchor: 'tree', visit: ['water','drink'], idle: 'graze', active: [.68, .94, .38, .90] },
+  muntjac: { speed: .93, clearance: .91, range: [5.5, 11], rest: [7, 14], rare: [33, 66], special: [5, 9], anchor: 'tree', visit: ['water','drink'], idle: 'graze', active: [.68, .94, .38, .90] },
   magpie: { speed: .85, clearance: 1.37, range: [2.1, 5.5], rest: [4, 10], rare: [23, 56], special: [3, 5], travel: 2.65, idle: 'peck', active: [.92, .58, .11, .88] },
   salmon: { clearance:.54, rare:[12,20] },
   frog: { speed: .48, clearance: .34, range: [1.3, 3.5], rest: [9, 18], rare: [32, 58], special: [7, 13], anchor: 'pond', idle: 'watch', active: [.21, .70, .91, .42] },
@@ -19,7 +19,7 @@ const profiles = {
 };
 const lightIndex = { day: 0, dusk: 1, night: 2, dawn: 3 };
 const gaits = {
-  deer: { stride:.73, stance:.59, lift:.13, left:[.07,.81], right:[.57,.31] },
+  muntjac: { stride:.73, stance:.59, lift:.13, left:[.07,.81], right:[.57,.31] },
   hare: { stride:.82, stance:.39, lift:.13, left:[.49,.02], right:[.55,.08] },
   pangolin: { stride:.43, stance:.71, lift:.073, left:[.15,.40], right:[.65,.90] },
   civet: { stride:.63, stance:.64, lift:.109, left:[.08,.78], right:[.58,.28] },
@@ -317,8 +317,8 @@ function move(track, mission) {
     if(path && path.length<=profile.range[1]*1.75){route=path;break;}
   }
   if(!route) return false;
-  const quicker=!mission && ['deer','hare'].includes(space.id) && track.random()<.21;
-  const behavior=quicker ? (space.id==='deer' ? 'trot' : 'hop') : mission || 'walk';
+  const quicker=!mission && ['muntjac','hare'].includes(space.id) && track.random()<.21;
+  const behavior=quicker ? (space.id==='muntjac' ? 'trot' : 'hop') : mission || 'walk';
   const speed = (quicker ? profile.speed*1.58 : mission === 'special' ? profile.travel : profile.speed) * roll(track, [.87, 1.14]);
   track.phase = { behavior, route, speed, distance: 0, remaining: route.length / speed };
   return true;

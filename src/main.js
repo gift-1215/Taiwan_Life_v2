@@ -5,6 +5,7 @@ import { SAVE_KEY, MAX_STARS, newGame, restoreSave, serialize, advance, rates, h
 import { icon, sticker } from './icons.js';
 import { IslandScene } from './scene.js';
 import { NatureAudio } from './audio.js';
+import { preloadAnimalModels } from './glb-animals.js';
 
 const app = document.getElementById('app');
 const select = id => document.getElementById(id);
@@ -793,38 +794,39 @@ function placeMarkers(pins,positions,action,symbol,label) {
   }
 }
 
-try {
-  scene = new IslandScene(select('world'), state, {
-    onLitter: removeLitter, onBottle: readBottle, onFollow: renderCamera, onFramedWildlife: refreshCameraActivity,
-    onPhotoFrameSize: ({ width, height }) => {
-      const camera = select('camera');
-      camera.style.setProperty('--photo-frame-width', `${width}px`);
-      camera.style.setProperty('--photo-frame-height', `${height}px`);
-    },
-    onRestorationPosition: (point,settled) => {
-      const restore=placeMarker('goal-action',point);
-      select('locate-restoration').hidden=!settled||tab!=='home'||!restore.dataset.id||!restore.hidden;
-    },
-    onLitterPositions: items => placeMarkers(litterPins,items,'clear-litter','bag',item=>`清理${getLitter(item.style).name}`),
-    onBottlePosition: point => placeMarker('bottle-pin', point),
-    onLagoonPosition: point => placeMarker('lagoon-pin', state.lagoon?.visit?.endsAt > Date.now() ? null : point),
-    onHeartPositions: items => placeMarkers(heartPins,items,'collect-heart','heart',item=>`收集${getAnimal(item.id.split(':')[0]).name}的觀察點數`),
-    onArrivalPosition: (key, point) => {
-      const marker = placeMarker('arrival-pin', point);
-      if (!marker.hidden && marker.dataset.id !== key) {
-        marker.dataset.id = key;
-        marker.querySelector('span').textContent = `${getAnimal(key.split(':')[0]).name}來訪`;
-      }
-    },
-  });
-  if (Object.keys(state.habitats).length) scene.overview();
-} catch (error) {
-  console.warn('Could not draw the island:', error);
-  const failure = document.createElement('p'); failure.className = 'scene-failure'; failure.textContent = '這個瀏覽器目前無法顯示 3D 場景。請開啟 WebGL，仍可用畫面中央的按鈕復育棲地。';
-  select('world').append(failure);
-}
-
-refreshTime(); setTab('home'); save();
+preloadAnimalModels().finally(() => {
+  try {
+    scene = new IslandScene(select('world'), state, {
+      onLitter: removeLitter, onBottle: readBottle, onFollow: renderCamera, onFramedWildlife: refreshCameraActivity,
+      onPhotoFrameSize: ({ width, height }) => {
+        const camera = select('camera');
+        camera.style.setProperty('--photo-frame-width', `${width}px`);
+        camera.style.setProperty('--photo-frame-height', `${height}px`);
+      },
+      onRestorationPosition: (point,settled) => {
+        const restore=placeMarker('goal-action',point);
+        select('locate-restoration').hidden=!settled||tab!=='home'||!restore.dataset.id||!restore.hidden;
+      },
+      onLitterPositions: items => placeMarkers(litterPins,items,'clear-litter','bag',item=>`清理${getLitter(item.style).name}`),
+      onBottlePosition: point => placeMarker('bottle-pin', point),
+      onLagoonPosition: point => placeMarker('lagoon-pin', state.lagoon?.visit?.endsAt > Date.now() ? null : point),
+      onHeartPositions: items => placeMarkers(heartPins,items,'collect-heart','heart',item=>`收集${getAnimal(item.id.split(':')[0]).name}的觀察點數`),
+      onArrivalPosition: (key, point) => {
+        const marker = placeMarker('arrival-pin', point);
+        if (!marker.hidden && marker.dataset.id !== key) {
+          marker.dataset.id = key;
+          marker.querySelector('span').textContent = `${getAnimal(key.split(':')[0]).name}來訪`;
+        }
+      },
+    });
+    if (Object.keys(state.habitats).length) scene.overview();
+  } catch (error) {
+    console.warn('Could not draw the island:', error);
+    const failure = document.createElement('p'); failure.className = 'scene-failure'; failure.textContent = '這個瀏覽器目前無法顯示 3D 場景。請開啟 WebGL，仍可用畫面中央的按鈕復育棲地。';
+    select('world').append(failure);
+  }
+  refreshTime(); setTab('home'); save();
+});
 const offlineEnergy=returned.energy-(returned.passage?.energy??0n);
 if (timeAway > 30_000 && offlineEnergy>0n) toast(`離開時小島累積了 ${formatAmount(offlineEnergy)} 生命力。`, 'leaf', 5200);
 if (returned.printed) toast('離開時有照片列印完成，已放入相簿。', 'images');

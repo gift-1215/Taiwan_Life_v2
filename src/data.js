@@ -4,7 +4,7 @@ const wildlife = (id, name, scientific, designation, fact, source, habits) => ({
 });
 
 export const ANIMALS = [
-  wildlife('deer', '山羌', 'Muntiacus reevesi micrurus', '臺灣特有亞種', '山羌是臺灣體型最小的原生鹿。雄羌的短角下方有兩道深色紋路。清晨和黃昏是牠比較活躍的時候。', 'https://www.zoo.gov.taipei/News_Content.aspx?n=CC7DF0D6519201FD&s=D1FBB99533192CD5&sms=D5A439C2736D52BF', [
+  wildlife('muntjac', '山羌', 'Muntiacus reevesi micrurus', '臺灣特有亞種', '山羌是臺灣體型最小的原生鹿。雄羌的短角下方有兩道深色紋路。清晨和黃昏是牠比較活躍的時候。', 'https://www.zoo.gov.taipei/News_Content.aspx?n=CC7DF0D6519201FD&s=D1FBB99533192CD5&sms=D5A439C2736D52BF', [
     ['walk', '林緣日常'], ['rest', '伏地小睡', '山羌在比較安靜的時段會伏下休息，耳朵仍能轉向附近的動靜。'],
     ['mark', '擦樹做記號', '山羌用眼睛前方的腺體在樹幹留下氣味。這些氣味能讓其他山羌知道有同類來過。'],
     ['drink', '池畔喝水', '山羌常在有水源的林緣活動。靠近水邊時，牠會停下腳步、低頭喝水。', 2],
@@ -93,7 +93,7 @@ const area = (id, name, animal, x, z, rx, rz, style, plants, landmarks) => ({
   id, name, animal, x, z, rx, rz, style, plants, landmarks,
 });
 export const HABITATS = [
-  area('foothill', '淺山林緣', 'deer', 0, 0, 3.7, 3.05, 'meadow', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩大峭壁', '榕樹溪谷']),
+  area('foothill', '淺山林緣', 'muntjac', 0, 0, 3.7, 3.05, 'meadow', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩大峭壁', '榕樹溪谷']),
   area('rain-tree', '欒樹林', 'magpie', 5.2, -1.6, 3.8, 3.6, 'canopy', ['koelreuteria', 'elaeocarpus', 'camphor', 'cherry'], ['杜英林帶', '欒樹雙層高台', '山櫻林谷']),
   area('rain-pool', '雨水池', 'frog', 3.5, 4.8, 3.65, 3.45, 'pond', ['alpinia', 'pittosporum', 'lagerstroemia', 'elaeocarpus'], ['海桐溪岸', '九芎濕地林', '連通淺水灣']),
   area('dune', '濱丘草地', 'hare', -2.3, 4.7, 3.65, 3.45, 'grass', ['pittosporum', 'alpinia', 'cherry', 'lagerstroemia'], ['月桃風坡', '雙峰沙丘', '長草藏身谷']),

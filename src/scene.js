@@ -27,9 +27,9 @@ const times = {
   dawn: { sky: '#f6f6ff', earth: '#e4d2bc', sun: '#ffe2bd', power: 2.25, ambient: 1.45, water: ['#94d6cd', '#c0eacb', '#60b6cc', '#fff0d6'] },
 };
 const waterColors = ['tide', 'lightWater', 'openWater', 'highlight'];
-const markerHeight = { deer: 1.36, magpie: .73, salmon:.44, frog: .48, hare: .94, pangolin: .59, civet: .84, leopardcat: .85, bear: 1.7, turtle: .77, whale: 2.85 };
+const markerHeight = { muntjac: 1.36, magpie: .73, salmon:.44, frog: .48, hare: .94, pangolin: .59, civet: .84, leopardcat: .85, bear: 1.7, turtle: .77, whale: 2.85 };
 const touchReactions = {
-  deer:{ seconds:1.72, windup:.22, idle:'deer-alert', move:'trot', speed:2.12, range:2.38 },
+  muntjac:{ seconds:1.72, windup:.22, idle:'muntjac-alert', move:'trot', speed:2.12, range:2.38 },
   hare:{ seconds:1.54, windup:.14, idle:'hare-hop', move:'hop', speed:1.72, range:1.56 },
   pangolin:{ seconds:4.53, idle:'curl' },
   civet:{ seconds:1.96, windup:.44, idle:'sniff-up', move:'skitter', speed:1.51, range:1.31 },
@@ -755,7 +755,7 @@ export class IslandScene {
       return point;
     };
     const rearing=id==='bear' && (behavior==='stand'||behavior==='grab');
-    const planting=onLand && (stepping || rearing || ['watch','graze','drink','sniff','deer-alert','sniff-up','hiss'].includes(behavior));
+    const planting=onLand && (stepping || rearing || ['watch','graze','drink','sniff','muntjac-alert','sniff-up','hiss'].includes(behavior));
     if (planting) groundFeet(model,sole,foot=>!rearing||!foot.front);
     if(onLand){
       // Recheck after planting the feet again: a bent uphill leg can need more room.
@@ -894,7 +894,7 @@ export class IslandScene {
       shadow.visible=model.visible&&(!motion.sea||!!resident.river)&&model.position.y-ground<(resident.river?.70:.63);
       shadow.position.set(model.position.x,ground+.033,model.position.z);
       shadow.rotation.z=-model.rotation.y;
-      shadow.scale.set(resident.river?.24:id==='bear'?.78:.38,id==='deer'?.68:.51,1);
+      shadow.scale.set(resident.river?.24:id==='bear'?.78:.38,id==='muntjac'?.68:.51,1);
     }
   }
 
