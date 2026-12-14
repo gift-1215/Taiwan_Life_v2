@@ -11,9 +11,18 @@ const axisX=new Vector3(),axisY=new Vector3(),axisZ=new Vector3();
 const movingShape=new OBB(), otherShape=new OBB();
 const cell = 4;
 
+const restBounds = new WeakMap();
 function meshBounds(mesh) {
-  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  return mesh.geometry.boundingBox;
+  // Rest shape only. geometry.computeBoundingBox() also grows the box to cover every morph target,
+  // and the magpie's spread-wing morph is about 1.8 units wide: the folded bird then "hit" its own
+  // perch tree everywhere and was never placed.
+  const geometry = mesh.geometry;
+  let box = restBounds.get(geometry);
+  if (!box) {
+    box = new Box3().setFromBufferAttribute(geometry.attributes.position);
+    restBounds.set(geometry, box);
+  }
+  return box;
 }
 
 function jointBounds(joints, joint, role) {
@@ -41,6 +50,18 @@ export function attachBodyColliders(model, volumes = []) {
   }
   model.updateWorldMatrix(true,true);
   let skinnedCount = 0;
+  // Foot band of the whole skinned model. A part that lies entirely inside it (toes, claws, hooves
+  // exported as their own primitive) is foot only: splitting it again would put a "body" box at
+  // foot height, and body boxes may not touch the support a foot stands on (the magpie's perch).
+  const skinnedBox = new Box3();
+  model.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh) return;
+    const targetJoint = rig?.body ?? model;
+    const relative = new Matrix4().copy(targetJoint.matrixWorld).invert().multiply(mesh.matrixWorld);
+    skinnedBox.union(candidate.copy(meshBounds(mesh)).applyMatrix4(relative));
+  });
+  const footTop = skinnedBox.isEmpty() ? -Infinity
+    : skinnedBox.min.y + Math.min((skinnedBox.max.y - skinnedBox.min.y) * 0.28, 0.22);
   model.traverse(mesh=>{
     if(!mesh.isMesh) return;
     if(mesh.isSkinnedMesh){
@@ -48,6 +69,14 @@ export function attachBodyColliders(model, volumes = []) {
       const targetJoint = rig?.body ?? model;
       const relative = new Matrix4().copy(targetJoint.matrixWorld).invert().multiply(mesh.matrixWorld);
       const box = candidate.copy(meshBounds(mesh)).applyMatrix4(relative);
+      if(!box.isEmpty() && box.max.y <= footTop){
+        const footKey = { __footProxy: true, parent: targetJoint, get visible() { return targetJoint.visible; }, get matrixWorld() { return targetJoint.matrixWorld; } };
+        jointBounds(joints, footKey, 'foot').union(new Box3(
+          new Vector3(box.min.x * 0.72, box.min.y, box.min.z * 0.78),
+          new Vector3(box.max.x * 0.72, box.max.y, box.max.z * 0.78),
+        ));
+        return;
+      }
       if(!box.isEmpty()){
         const h = box.max.y - box.min.y;
         const splitY = box.min.y + Math.min(h * 0.28, 0.22);
