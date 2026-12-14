@@ -8,7 +8,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI * 2;
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const turn = (from,to,t) => from + Math.atan2(Math.sin(to-from),Math.cos(to-from))*t;
-const patchSamples=Array.from({length:24},(_,i)=>i/24);
+const patchSamples=Array.from({length:16},(_,i)=>i/16);
 
 export class SpoonbillWetland {
   constructor(area, height, seed, collisions) {
@@ -17,65 +17,143 @@ export class SpoonbillWetland {
     this.height=(x,z)=>height(area.x+x,area.z+z);
     const [x,z,rx,rz,water]=primaryPool(area);
     this.water=water;
+    this.pool={x,z,rx,rz};
     this.marker=v(area.x+x,water+3,area.z+z);
     const random=randomFrom(seed);
     const shallows=[], flats=[];
-    for(let i=0;i<420;i++){
-      const theta=i*2.39996,r=.69+random()*.69;
-      const px=x+Math.cos(theta)*rx*r,pz=z+Math.sin(theta)*rz*r;
+    // Sample across the entire open shallow lagoon (r = 0.10..0.88), not just the water's rim.
+    for(let i=0;i<600;i++){
+      const theta=i*2.39996+random()*.18;
+      const r=.10+Math.sqrt(random())*.82;
+      const px=x+Math.cos(theta)*rx*r, pz=z+Math.sin(theta)*rz*r;
       const y=this.height(px,pz);
-      if(y>-.08 && y<water-.035 && r>.76) shallows.push(v(px,y,pz));
-      if(y>water+.019 && y<water+.225 && r>1) flats.push(v(px,y,pz));
+      if(y>water-.48 && y<water-.035) shallows.push(v(px,y,pz));
     }
+    for(let i=0;i<500;i++){
+      const theta=i*2.39996+random()*.15;
+      const r=.84+random()*.64;
+      const px=x+Math.cos(theta)*rx*r, pz=z+Math.sin(theta)*rz*r;
+      const y=this.height(px,pz);
+      if(y>water+.015 && y<water+.24) flats.push(v(px,y,pz));
+    }
+    // Shuffle shallows so birds spread organically across inner & outer shallow water.
+    for(let i=shallows.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [shallows[i],shallows[j]]=[shallows[j],shallows[i]];
+    }
+
     this.birds=[];
     for(let i=0;i<6;i++){
-      const bird=spoonbillModel(), lag=i*.83, row=Math.floor(i/2);
+      const bird=spoonbillModel();
+      bird.id='spoonbill';
+      bird.key=`spoonbill:${i}`;
+      bird.guest=true;
+      bird.behavior={key:'wade'};
+      bird.model.userData.animal='spoonbill';
+      bird.model.userData.subjectKey=bird.key;
       bird.phase=random()*TAU;
+      bird.feedPeriod=10.5+random()*5.5;
+      bird.wadeRadius=.55+random()*.55;
+      bird.wadeSpeed=.32+random()*.18;
+      bird.wadeDir=random()<.5?1:-1;
+      bird.lag=i*.72+random()*1.15;
       this.group.add(bird.model);
-      const place=shallows.find(p=>{
-        if(this.birds.some(other=>other.place.distanceToSquared(p)<6.7)) return false;
-        const inward=v(x-p.x,0,z-p.z).normalize();
-        bird.model.position.copy(p).addScaledVector(inward,.36);
-        bird.model.rotation.y=Math.atan2(inward.x,inward.z);
-        const skeleton=readBody(bird.model);
-        return !collisions?.solidHit(skeleton);
-      });
+
+      let place=null;
+      for(const minSq of [11.5, 6.2, 3.6]){
+        place=shallows.find(p=>{
+          if(this.birds.some(other=>other.place.distanceToSquared(p)<minSq)) return false;
+          bird.model.position.copy(p);
+          bird.model.rotation.y=random()*TAU;
+          const skeleton=readBody(bird.model);
+          return !collisions?.solidHit(skeleton);
+        });
+        if(place) break;
+      }
       if(!place) { this.group.remove(bird.model); break; }
-      const side=(i%2?1:-1)*(1.3+row*2.2), altitude=row*.76;
-      const enter=new THREE.CatmullRomCurve3([v(218+side,25+altitude,-139-lag*3),v(70+side,14+altitude,-40-lag*2),
-        v(22+side,7+altitude,-10-lag),v(place.x+3.8,2.72+altitude*.36,place.z-3.8),place]);
-      const exit=new THREE.CatmullRomCurve3([place,v(place.x-3.4,4.1+altitude*.5,place.z+7.4),v(11+side,9+altitude,29+lag*2),
-        v(70+side,21+altitude,61+lag*3),v(235+side,30+altitude,132+lag*3)]);
+
+      // Individualized curved arrival and departure paths with distinct bearings, altitudes, and timing.
+      const enterBearing=-.65+(random()-.5)*1.25;
+      const exitBearing=1.05+(random()-.5)*1.15;
+      const alt=18+random()*13;
+      const lateral=(random()-.5)*16;
+      const ex=Math.cos(enterBearing), ez=Math.sin(enterBearing);
+      const lx=Math.cos(exitBearing), lz=Math.sin(exitBearing);
+      const enter=new THREE.CatmullRomCurve3([
+        v(place.x+ex*185-ez*lateral, alt+10, place.z+ez*185+ex*lateral),
+        v(place.x+ex*72-ez*(lateral*.6+4), alt*.68, place.z+ez*72+ex*(lateral*.6+4)),
+        v(place.x+ex*22+ez*(3.5*(i%2?1:-1)), 5.8+random()*2.8, place.z+ez*22-ex*(3.5*(i%2?1:-1))),
+        v(place.x+ex*4.8, 1.9+random()*.9, place.z+ez*4.8),
+        place.clone(),
+      ]);
+      const exit=new THREE.CatmullRomCurve3([
+        place.clone(),
+        v(place.x+lx*5.5, 3.0+random()*1.6, place.z+lz*5.5),
+        v(place.x+lx*26+lz*lateral*.35, 8.5+random()*3.5, place.z+lz*26-lx*lateral*.35),
+        v(place.x+lx*82+lz*lateral*.7, alt*.85, place.z+lz*82-lx*lateral*.7),
+        v(place.x+lx*195+lz*lateral, alt+14, place.z+lz*195-lx*lateral),
+      ]);
       bird.model.visible=false;
-      const inward=v(x-place.x,0,z-place.z).normalize();
-      this.birds.push({...bird,place,enter,exit,lag,inward});
+      const inward=v(x-place.x+(random()-.5)*2.5,0,z-place.z+(random()-.5)*2.5).normalize();
+      bird.heading=Math.atan2(inward.x,inward.z);
+      this.birds.push({...bird,place,enter,exit,inward});
+    }
+
+    // Group mudskippers & fiddler crabs into 3 natural mudflat clusters instead of uniform rings.
+    const clusters=[];
+    for(const candidate of flats){
+      if(clusters.length>=3) break;
+      if(clusters.every(c=>c.distanceToSquared(candidate)>14)) clusters.push(candidate);
     }
     this.locals=[];
+    let mudIdx=0, crabIdx=0;
     for(let i=0;i<12;i++){
-      const crab=i%3===0;
-      const animal=crab?fiddlerCrab(i%2?1:-1):mudskipper();
+      const crab=i%2===0;
+      const animal=crab?fiddlerCrab(crabIdx%2?1:-1):mudskipper();
+      const species=crab?'fiddlercrab':'mudskipper';
+      const num=crab?crabIdx++:mudIdx++;
+      animal.id=species;
+      animal.key=`${species}:${num}`;
+      animal.guest=true;
+      animal.behavior={key:crab?'scuttle':'hop'};
+      animal.model.userData.animal=species;
+      animal.model.userData.subjectKey=animal.key;
       this.group.add(animal.model);
-      const local={...animal,crab,length:.37+random()*.22,phase:0,period:5+random()*5,clock:0};
-      const offset=Math.floor(random()*flats.length), yaw=random()*TAU;
-      const usable=flats.some((_,index)=>{
-        const place=flats[(offset+index)%flats.length];
-        if(this.birds.some(bird=>place.distanceToSquared(bird.place)<2.2)) return false;
-        if(this.locals.some(other=>other.patch.some(point=>point.distanceToSquared(place)<1.35))) return false;
+
+      const local={
+        ...animal, crab,
+        length: crab ? (.36+random()*.28) : (.44+random()*.38),
+        phase: 0,
+        period: crab ? (6.5+random()*4.5) : (7.5+random()*5.0),
+        clock: 0,
+        displayBias: random(),
+      };
+      const anchor=clusters.length ? clusters[i%clusters.length] : null;
+      const ordered=anchor
+        ? flats.slice().sort((a,b)=>a.distanceToSquared(anchor)-b.distanceToSquared(anchor))
+        : flats;
+      const offset=Math.floor(random()*Math.min(ordered.length, 36));
+      const yaw=random()*TAU;
+      const usable=ordered.some((_,index)=>{
+        const place=ordered[(offset+index)%ordered.length];
+        if(this.birds.some(bird=>place.distanceToSquared(bird.place)<2.4)) return false;
+        if(this.locals.some(other=>other.patch.some(point=>point.distanceToSquared(place)<.88))) return false;
         local.place=place;
         for(let j=0;j<9;j++){
           local.yaw=yaw+j*2.39996;
-          const dx=Math.sin(local.yaw)*local.length,dz=Math.cos(local.yaw)*local.length;
+          const dx=Math.sin(local.yaw)*local.length, dz=Math.cos(local.yaw)*local.length;
           const patch=[place,v(place.x+dx*.5,place.y,place.z+dz*.5),v(place.x+dx,place.y,place.z+dz)];
-          if(patch.some(point=>this.height(point.x,point.z)<water+.024 ||
-              this.birds.some(bird=>point.distanceToSquared(bird.place)<2.2) ||
-              this.locals.some(other=>other.patch.some(near=>near.distanceToSquared(point)<1.35)))) continue;
+          if(patch.some(point=>this.height(point.x,point.z)<water+.018 ||
+              this.height(point.x,point.z)>water+.26 ||
+              this.birds.some(bird=>point.distanceToSquared(bird.place)<2.4) ||
+              this.locals.some(other=>other.patch.some(near=>near.distanceToSquared(point)<.88)))) continue;
           const open=patchSamples.every(phase=>{
             this.moveLocal(local,phase*local.period);
             if(!collisions) return true;
             const volume=readBody(local.model);
-            return collisions.groundLift(volume)<.028&&!collisions.solidHit(volume);
+            return collisions.groundLift(volume)<.032&&!collisions.solidHit(volume);
           });
-          if(open){local.patch=patch;return true;}
+          if(open){ local.patch=patch; return true; }
         }
         return false;
       });
@@ -112,7 +190,7 @@ export class SpoonbillWetland {
             body=readBody(model);
             lift=collisions.groundLift(body);
           }
-          if(lift>.035 || collisions.solidHit(body)) return false;
+          if(lift>.038 || collisions.solidHit(body)) return false;
         }
         for(const [other,volume] of occupied) if(other!==animal&&bodiesOverlap(body,volume)) return false;
         occupied.set(animal,body);
@@ -128,7 +206,6 @@ export class SpoonbillWetland {
         }
       }
       restorePose(model,previous);
-      // A blocked local pauses in its last pose. It stays part of the mudflat scene.
       if(model.visible) occupied.set(animal,readBody(model));
       else occupied.delete(animal);
       return false;
@@ -142,7 +219,7 @@ export class SpoonbillWetland {
     }
     for(const bird of this.birds){
       const previous=rememberPose(bird.model);
-      const active=visit && now>=visit.startedAt+bird.lag*440 && now<visit.endsAt;
+      const active=visit && now>=visit.startedAt+bird.lag*460 && now<visit.endsAt;
       bird.model.visible=!!active;
       if(!active){occupied.delete(bird);continue;}
       const air=this.moveBird(bird,now,age,visit,calm);
@@ -154,107 +231,148 @@ export class SpoonbillWetland {
   moveLocal(animal,age) {
     const {model,body,crab,phase,period,place,yaw,length}=animal;
     const cycle=((age/period+phase)%1+1)%1;
-    const outward=smoothstep(cycle,.07,.37), home=smoothstep(cycle,.56,.86);
-    const along=(outward-home)*length;
-    const strides=.10, gait=((outward+home)*length/strides)*TAU;
-    const moving=(Math.sin(outward*Math.PI)+Math.sin(home*Math.PI))*.95*clamp(length/.33,0,1);
-    let x=place.x+Math.sin(yaw)*along,z=place.z+Math.cos(yaw)*along;
-    // Mudskippers turn on the move: they crutch round a short arc on their pectoral fins
-    // instead of spinning in place, curling the tail toward the inside of the turn.
-    const away=smoothstep(cycle,.37,.55), back=smoothstep(cycle,.86,1);
-    const turning=crab?0:Math.sin(away*Math.PI)+Math.sin(back*Math.PI);
-    if(!crab){
-      const side=phase<.5?1:-1, radius=.075*model.scale.x;
-      const across=back>0 ? radius*(1+Math.cos(Math.PI*back)) : radius*(1-Math.cos(Math.PI*away));
-      const lateral=side*across, bulge=radius*(Math.sin(Math.PI*away)-Math.sin(Math.PI*back));
-      x+=Math.cos(yaw)*lateral+Math.sin(yaw)*bulge; z+=-Math.sin(yaw)*lateral+Math.cos(yaw)*bulge;
-      animal.turnSide=side;
-    }
-    const stepping=crab?moving:Math.max(moving,turning*.8);
-    const hop=crab?0:Math.max(0,Math.sin(gait+cycle*40*turning))**2*.038*stepping;
-    model.position.set(x,this.height(x,z)+.014+hop,z);
-    model.rotation.y=yaw+(crab?Math.PI*.5:
-      (animal.turnSide??1)*Math.PI*(away+back));
+    // Clean 4-phase patrol: move out (0.04..0.34), pause/display (0.34..0.52), move back (0.52..0.82), pause (0.82..1.00)
+    const outProgress=smoothstep(cycle,.04,.34);
+    const backProgress=smoothstep(cycle,.52,.82);
+    const along=(outProgress-backProgress)*length;
+    const movingOut=cycle>=.04 && cycle<=.34 ? Math.sin(((cycle-.04)/.30)*Math.PI) : 0;
+    const movingBack=cycle>=.52 && cycle<=.82 ? Math.sin(((cycle-.52)/.30)*Math.PI) : 0;
+    const moving=clamp(movingOut+movingBack,0,1);
+
+    const x=place.x+Math.sin(yaw)*along;
+    const z=place.z+Math.cos(yaw)*along;
+    const groundY=this.height(x,z);
+
     if(crab){
-      body.rotation.x=Math.sin(gait*2)*.049*moving;
+      // Fiddler crabs ALWAYS scuttle sideways (facing perpendicular to patrol line, zero spinning).
+      const gait=((outProgress+backProgress)*length/.085)*TAU;
+      model.position.set(x,groundY+.012,z);
+      model.rotation.y=yaw+Math.PI*.5;
+      body.rotation.x=Math.sin(gait*2)*.038*moving;
+      body.rotation.z=Math.cos(gait)*.030*moving;
       for(const {leg,toe,side,i} of animal.legs){
-        const wave=gait+i*Math.PI+side*.67;
-        leg.rotation.y=Math.sin(wave)*.30*moving;
-        toe.rotation.z=side*Math.max(0,Math.cos(wave))*.26*moving;
+        const wave=gait+i*1.35+side*.7;
+        leg.rotation.y=Math.sin(wave)*.26*moving;
+        toe.rotation.z=side*Math.max(0,Math.cos(wave))*.22*moving;
       }
-      const wave=Math.sin(age*2.5+phase*TAU), display=smoothstep(Math.sin(age*.64+phase*7),.77,.95);
+      // Pause & rhythmically wave the bright major claw
+      const paused=1-moving;
+      const waving=paused*smoothstep(Math.sin(age*.72+phase*TAU),-.15,.35);
+      const clawWave=Math.sin(age*3.1+phase*TAU);
       for(const {arm,jaw,side,big} of animal.arms){
-        arm.rotation.x=big?-.74*display*(.72+.28*wave):-.14-.17*Math.max(wave,0);
-        arm.rotation.y=side*(.12+.12*display);
-        jaw.rotation.x=.09+.21*Math.max(0,wave)*(big?display:1);
+        arm.rotation.x=big ? -.18-.62*waving*(.62+.38*clawWave) : -.12-.10*Math.max(clawWave,0);
+        arm.rotation.y=side*(.10+.16*waving);
+        jaw.rotation.x=.08+.18*Math.max(0,clawWave)*(big?waving:.6);
       }
+      animal.behavior={key:moving>.22?'scuttle':waving>.45?'wave':'rest'};
     }else{
-      // Crutching: both pectoral fins push together and vault the front half forward while the
-      // rear of the body and the tail stay fairly straight; while turning the tail curls inward.
-      const crutch=gait+cycle*40*turning;
-      body.rotation.x=-.092*Math.max(0,Math.sin(crutch))*stepping;
-      animal.tail.rotation.y=.05*Math.sin(age*2)-(animal.turnSide??1)*.62*turning;
+      // Mudskippers hop forward with pectoral fins, then gently pivot only when paused between legs.
+      const turnToBack=smoothstep(cycle,.38,.49);
+      const turnToOut=smoothstep(cycle,.86,.97);
+      let heading=yaw;
+      if(cycle>=.38 && cycle<.86) heading=yaw+Math.PI*turnToBack;
+      else if(cycle>=.86) heading=yaw+Math.PI*(1-turnToOut);
+
+      const hopPhase=((outProgress+backProgress)*3.5)*TAU;
+      const hop=Math.max(0,Math.sin(hopPhase))**2*.032*moving;
+      model.position.set(x,groundY+.012+hop,z);
+      model.rotation.y=heading;
+
+      const stride=Math.sin(hopPhase);
+      body.rotation.x=-.085*Math.max(0,stride)*moving;
+      animal.tail.rotation.y=.06*Math.sin(age*2.2+phase*TAU)*moving;
       for(const {fin,side} of animal.fins){
-        const stroke=Math.sin(crutch);
-        fin.rotation.y=side*stroke*.39*stepping;
-        fin.rotation.z=side*-.20*Math.max(0,stroke)*stepping;
+        fin.rotation.y=side*stride*.36*moving;
+        fin.rotation.z=side*-.18*Math.max(0,stride)*moving;
       }
+      // Flare front dorsal fin proudly during pauses
+      const paused=1-moving;
+      const display=paused*smoothstep(Math.sin(age*.58+animal.displayBias*TAU),.1,.55);
+      if(animal.dorsal) animal.dorsal.scale.y=lerp(.55,1.25,display);
+      animal.behavior={key:moving>.22?'hop':display>.5?'display':'rest'};
     }
   }
 
   moveBird(bird,now,age,visit,calm) {
-    const {model,body,head,jaw,wings,legs,controls,phase,place,inward,enter,exit,lag}=bird;
-    const entering=now<visit.arrivesAt, departing=now>=visit.departsAt;
-    const p=entering?clamp((now-visit.startedAt-lag*440)/(visit.arrivesAt-visit.startedAt-lag*440),0,1)
-      : clamp((now-visit.departsAt)/(visit.endsAt-visit.departsAt),0,1);
-    const flight=entering?1-smoothstep(p,.80,1):departing?smoothstep(p,0,.24):0;
+    const {model,body,head,jaw,wings,legs,controls,phase,place,enter,exit,lag,feedPeriod,wadeRadius,wadeSpeed,wadeDir}=bird;
+    const startAt=visit.startedAt+lag*460;
+    const arriveAt=visit.arrivesAt+lag*220;
+    const departAt=visit.departsAt+lag*180;
+    const endAt=visit.endsAt;
+    const entering=now<arriveAt, departing=now>=departAt;
+    const p=entering?clamp((now-startAt)/Math.max(1,arriveAt-startAt),0,1)
+      : clamp((now-departAt)/Math.max(1,endAt-departAt),0,1);
+    const flight=entering?1-smoothstep(p,.82,1):departing?smoothstep(p,0,.22):0;
     const entryYaw=enter.getTangent(1), exitYaw=exit.getTangent(0);
-    const standing=smoothstep(now,visit.arrivesAt,visit.arrivesAt+2300)*(1-smoothstep(now,visit.departsAt-2400,visit.departsAt));
+    const standing=smoothstep(now,arriveAt,arriveAt+2200)*(1-smoothstep(now,departAt-2200,departAt));
     const alert=.96*(1-smoothstep(now-(bird.reactedAt??-10_000),0,1950));
-    const time=(now-visit.arrivesAt)*.001+phase;
-    const feedEnvelope=smoothstep((time+100)%9,.32,1.85)*(1-smoothstep((time+100)%9,6.15,7.51));
-    const feeding=standing*(1-alert)*feedEnvelope;
-    const swing=Math.sin(time*3.18)*(calm?.61:1);
-    const gulp=smoothstep((time+100)%9,6.10,6.57)*(1-smoothstep((time+100)%9,6.74,7.36))*standing;
-    const direction=Math.atan2(inward.x,inward.z);
-    const walking=standing*(.5-.5*Math.cos(time*.91));
+    const time=(now-arriveAt)*.001+phase;
+
+    // Smooth individual feeding vs resting cycle
+    const fCycle=((time%feedPeriod)+feedPeriod)%feedPeriod/feedPeriod;
+    const feedEnv=smoothstep(fCycle,.08,.22)*(1-smoothstep(fCycle,.64,.78));
+    const feeding=standing*(1-alert)*feedEnv;
+    const gulp=smoothstep(fCycle,.62,.68)*(1-smoothstep(fCycle,.70,.77))*standing;
+    const swing=Math.sin(time*2.65)*(calm?.58:1);
+
+    let walkingSpeed=0;
     if(entering||departing){
       const path=entering?enter:exit, heading=path.getTangent(p);
       model.position.copy(path.getPoint(p));
       model.rotation.y=Math.atan2(heading.x,heading.z);
     }else{
-      const x=place.x+inward.x*.51*walking,z=place.z+inward.z*.51*walking;
-      model.position.set(x,this.height(x,z)+.006,z);
-      const at=now<visit.arrivesAt+2300?entryYaw:exitYaw;
-      model.rotation.y=turn(Math.atan2(at.x,at.z),direction,standing);
+      // Gentle curved wading loop inside shallow water rather than robotic straight-line oscillation
+      const wadeT=time*wadeSpeed*wadeDir;
+      const walkMask=standing*(.35+.65*feeding);
+      const ox=Math.sin(wadeT)*wadeRadius*walkMask;
+      const oz=Math.sin(wadeT*2)*.48*wadeRadius*walkMask;
+      let tx=place.x+ox, tz=place.z+oz;
+      let ty=this.height(tx,tz);
+      if(ty>=this.water-.025 || ty<this.water-.52){
+        tx=place.x; tz=place.z; ty=place.y;
+      }
+      const vx=Math.cos(wadeT)*wadeRadius*wadeSpeed*wadeDir*walkMask;
+      const vz=Math.cos(wadeT*2)*.96*wadeRadius*wadeSpeed*wadeDir*walkMask;
+      walkingSpeed=Math.hypot(vx,vz);
+      const targetYaw=walkingSpeed>.04 ? Math.atan2(vx,vz) : bird.heading;
+      bird.heading=turn(bird.heading,targetYaw,.08);
+      model.position.set(tx,ty+.008,tz);
+      const at=now<arriveAt+2200?entryYaw:exitYaw;
+      model.rotation.y=turn(Math.atan2(at.x,at.z),bird.heading,standing);
     }
-    body.position.y=.706+.013*Math.sin(time*3)*standing;
-    body.rotation.x=.076*flight+.066*feeding;
-    body.rotation.z=.043*Math.sin(age*2.2+phase)*flight;
-    const low=this.water-model.position.y-body.position.y+.080;
-    controls[0].position.set(0,.138,.155);
-    controls[1].position.set(swing*.095*feeding,lerp(.318,-.121,feeding),lerp(.277,.433,feeding)+flight*.195);
-    controls[2].position.set(swing*.161*feeding,lerp(.474,low+.150,feeding)-flight*.293,.338+.32*feeding+.39*flight);
-    head.position.set(swing*.203*feeding,lerp(.467,low+.056,feeding)-.354*flight+.055*gulp,.438+.357*feeding+.56*flight);
-    head.rotation.set(.23*feeding+.043*flight-.36*gulp,swing*.51*feeding,0);
-    jaw.rotation.x=.101*feeding+.112*gulp;
 
-    const flap=Math.sin(age*(calm?8:12.6)-phase), glide=entering?smoothstep(p,.79,.96)*.62:0;
+    body.position.y=.706+.010*Math.sin(time*2.4)*standing;
+    body.rotation.x=.065*flight+.14*feeding;
+    body.rotation.z=.035*Math.sin(age*2.0+phase)*flight;
+
+    // Dip spoon-bill cleanly into the shallow water surface and sweep side-to-side
+    const waterY=this.water-model.position.y-body.position.y;
+    const lookAround=Math.sin(time*.85)*(1-feeding)*(1-flight)*.32;
+    controls[0].position.set(0,.136,.158);
+    controls[1].position.set(swing*.075*feeding, lerp(.325,-.06,feeding), lerp(.265,.42,feeding)+flight*.195);
+    controls[2].position.set(swing*.145*feeding, lerp(.468,waterY+.135,feeding)-flight*.285, .325+.34*feeding+.39*flight);
+    head.position.set(swing*.195*feeding, lerp(.465,waterY+.042,feeding)-.345*flight+.065*gulp, .425+.39*feeding+.56*flight);
+    head.rotation.set(.42*feeding+.04*flight-.38*gulp, swing*.44*feeding+lookAround, 0);
+    jaw.rotation.x=.085*feeding+.12*gulp;
+
+    const flap=Math.sin(age*(calm?7.5:11.8)-phase), glide=entering?smoothstep(p,.76,.95)*.68:0;
     for(const {wing,wrist,side} of wings){
       const spread=clamp(flight+alert*.14,0,1);
       wing.rotation.y=side*lerp(1.38,.06,spread);
       wing.rotation.x=lerp(.71,-.01,spread);
-      wing.rotation.z=side*lerp(-.04,.072+flap*(1-glide)*.57,spread);
+      wing.rotation.z=side*lerp(-.04,.072+flap*(1-glide)*.55,spread);
       wrist.rotation.y=side*lerp(.92,.16,spread);
-      wrist.rotation.z=side*lerp(-.03,-.24*flap,spread);
+      wrist.rotation.z=side*lerp(-.03,-.22*flap,spread);
     }
-    const step=Math.sin(time*.91)*standing, stride=time*2.9;
+    const stepAmp=clamp(walkingSpeed*2.2,0,1)*standing;
+    const stride=time*2.5;
     for(const {leg,shin,foot,side} of legs){
-      const cycle=stride+(side===1?Math.PI:0), lift=Math.max(0,Math.sin(cycle))*Math.abs(step);
-      leg.rotation.x=lerp(-Math.cos(cycle)*step*.22,1.05,flight);
-      shin.rotation.x=lerp(.36*lift,.44,flight);
+      const cycle=stride+(side===1?Math.PI:0), lift=Math.max(0,Math.sin(cycle))*stepAmp;
+      leg.rotation.x=lerp(-Math.cos(cycle)*stepAmp*.24,1.05,flight);
+      shin.rotation.x=lerp(.38*lift,.44,flight);
       foot.rotation.x=lerp(-leg.rotation.x-shin.rotation.x,.19,flight);
     }
+    bird.behavior={key:flight>.25?'fly':feeding>.42?'sweep':walkingSpeed>.06?'wade':'rest'};
     return flight;
   }
 }

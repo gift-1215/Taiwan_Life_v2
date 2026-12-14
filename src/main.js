@@ -1,7 +1,7 @@
 import './style.css';
 import { ANIMALS, PLANTS, HABITATS, SPOONBILL_LAGOON, getAnimal, getPlant, getHabitat, getAnimalHabitat, getLitter } from './data.js';
 import { formatAmount, formatRate } from './amount.js';
-import { SAVE_KEY, MAX_STARS, newGame, restoreSave, serialize, advance, rates, habitatRates, nextHabitat, restoreHabitat, suggestedUpgrade, upgradeQuote, upgrade, upgradeYield, residentCount, terrainStage, plantDiscoveries, starTotal, collectionMultiplier, schedulePhoto, clearLitter, inviteMigration, migrationReward, advanceFieldHearts, collectFieldHeart, islandTime, ANIMAL_MILESTONES, HABITAT_MILESTONES, lagoonOffer, restoreLagoon, inviteSpoonbills, SPOONBILL_BONUS, SPOONBILL_STAY_MS } from './game.js';
+import { SAVE_KEY, MAX_STARS, newGame, restoreSave, serialize, advance, rates, habitatRates, nextHabitat, restoreHabitat, suggestedUpgrade, upgradeQuote, upgrade, upgradeYield, residentCount, terrainStage, plantDiscoveries, starTotal, collectionMultiplier, isAnimalUnlocked, schedulePhoto, clearLitter, inviteMigration, migrationReward, advanceFieldHearts, collectFieldHeart, islandTime, ANIMAL_MILESTONES, HABITAT_MILESTONES, lagoonOffer, restoreLagoon, inviteSpoonbills, SPOONBILL_BONUS, SPOONBILL_STAY_MS } from './game.js';
 import { icon, sticker } from './icons.js';
 import { IslandScene } from './scene.js';
 import { NatureAudio } from './audio.js';
@@ -123,7 +123,7 @@ function renderGoal(next=nextHabitat(state)) {
     select('locate-restoration').classList.toggle('restoration-ready',next.canRestore);
     if(!scene) placeMarker(button, {visible:true,x:innerWidth/2,y:innerHeight/2});
   }
-  if(tab!=='home') button.hidden=true;
+  if(tab==='photo') button.hidden=true;
 
   const bottom=select('suggestion');
   bottom.hidden=tab!=='home';
@@ -170,10 +170,12 @@ function setTab(next) {
   });
   scene?.setMode(tab === 'photo' ? 'photo' : 'home');
   scene?.setPanel(panelOpen);
-  for(const marker of [...litterPins.values(),...heartPins.values()]) marker.hidden=true;
-  select('bottle-pin').hidden = true;
-  select('arrival-pin').hidden = true;
-  select('lagoon-pin').hidden = true;
+  if (tab === 'photo') {
+    for(const marker of [...litterPins.values(),...heartPins.values()]) marker.hidden=true;
+    select('bottle-pin').hidden = true;
+    select('arrival-pin').hidden = true;
+    select('lagoon-pin').hidden = true;
+  }
   refreshPassageControls();
   renderGoal(); renderPanel(false); renderCamera(); refreshStats();
   if (newestPhoto) showPhoto(newestPhoto);
@@ -209,20 +211,14 @@ function manageContent() {
   if (first) return `<div class="empty"><span>${icon('mountain')}</span><h3>還沒有棲地</h3><p>第一個棲地免費復育，山羌會隨著陸地一起出現。</p><button class="button primary" data-action="locate-restoration">前往復育點</button></div>`;
   const habitatMode = tab==='manage';
   return `<div class="manage-heading"><p>${habitatMode?'按住升級按鈕可連續升級。':'每隻動物每 30 秒冒出愛心。點擊領取，或等 7 秒自動收集。'}</p>${habitatMode ? segment([[1, '×1'], [10, '×10']], batch, 'batch') : ''}</div>
-    ${habitatMode ? lagoonCard() : ''}
     <div class="area-list">${HABITATS.filter(area => state.habitats[area.id]).map(area => manageCard(area, habitatMode)).join('')}</div>`;
 }
 
-function lagoonCard() {
+function openLagoonModal() {
   const offer=lagoonOffer(state);
-  if(!offer) return '';
-  return `<article class="area-card lagoon-card" id="lagoon-card">
-    <div class="area-heading"><span class="lagoon-icon">${icon('bird')}</span><div><h3>${SPOONBILL_LAGOON.name}</h3><p>潮汐泥灘與度冬候鳥</p></div></div>
-    <p class="lagoon-note">${state.lagoon ? '平時可見彈塗魚和招潮蟹。邀請鳥群來訪後，牠們會在淺水掃食。' : '復育河口潟湖，提供來臺度冬的黑面琵鷺一處停留覓食的淺灘。'}停留的 ${SPOONBILL_STAY_MS/1000} 秒內，生命力與觀察獎勵各增加 ${SPOONBILL_BONUS}%。</p>
-    <div class="area-actions">${state.lagoon
-      ? `<button class="button outline" data-action="focus-area" data-id="${SPOONBILL_LAGOON.id}">${icon('focus')} 前往潟湖</button>`
-      : `<button class="button primary" id="restore-lagoon" data-action="restore-lagoon"><span>復育潟湖</span><strong>${icon('leaf')} ${formatAmount(offer.cost)}</strong></button>`}</div>
-  </article>`;
+  if(!offer) return;
+  openModal(SPOONBILL_LAGOON.name, `<p class="species-fact">復育河口潟湖，平時可見彈塗魚與招潮蟹在泥灘活動，也可邀請來臺度冬的黑面琵鷺群降臨淺灘覓食。停留的 ${SPOONBILL_STAY_MS/1000} 秒內，全島生命力與觀察獎勵各增加 ${SPOONBILL_BONUS}%。</p>
+    <button class="button primary full" id="restore-lagoon" data-action="restore-lagoon" ${offer.canRestore?'':'disabled'}><span>復育潟湖</span><strong>${icon('leaf')} ${formatAmount(offer.cost)}</strong></button>`, 'lagoon');
 }
 
 function manageCard(area, habitatMode) {
@@ -272,12 +268,13 @@ function refreshLiveButtons() {
 
 function guideContent() {
   const discovered = plantDiscoveries(state);
-  const switcher = segment([['animal', `動物 ${Object.keys(state.habitats).length} / ${ANIMALS.length}`], ['plant', `植物 ${discovered.size} / ${PLANTS.length}`]], guideMode, 'guide-mode');
+  const animalUnlocked = ANIMALS.filter(item => isAnimalUnlocked(state, item.id)).length;
+  const switcher = segment([['animal', `動物 ${animalUnlocked} / ${ANIMALS.length}`], ['plant', `植物 ${discovered.size} / ${PLANTS.length}`]], guideMode, 'guide-mode');
   const isPlant = guideMode === 'plant';
   const data = isPlant ? PLANTS : ANIMALS;
   return `${switcher}<p class="panel-hint">${isPlant ? '棲地升級時會長出新的植物。點選物種認識葉形、花和果實。' : '點選物種，認識牠的特徵和已拍下的觀察紀錄。'}</p>
     <div class="species-grid">${data.map(item => {
-      const unlocked = isPlant ? discovered.has(item.id) : !!state.habitats[getAnimalHabitat(item.id).id];
+      const unlocked = isPlant ? discovered.has(item.id) : isAnimalUnlocked(state, item.id);
       return `<button class="species-card ${unlocked ? '' : 'locked'}" data-action="species" data-kind="${guideMode}" data-id="${item.id}">${portrait(guideMode, item.id)}<span class="species-name">${item.name}</span><small>${unlocked ? (isPlant ? '已在島上生長' : '已在島上來訪') : `${icon('lock')} 尚未${isPlant ? '出現' : '來訪'}`}</small></button>`;
     }).join('')}</div>`;
 }
@@ -396,7 +393,7 @@ function openSpecies(kind, id) {
   const item = animal ? getAnimal(id) : getPlant(id);
   if (!item) return;
   const area = animal ? getAnimalHabitat(id) : HABITATS.find(region => region.plants.includes(id));
-  const available = animal ? state.habitats[area.id] : plantDiscoveries(state).has(id);
+  const available = animal ? isAnimalUnlocked(state, id) : plantDiscoveries(state).has(id);
   const observations = animal ? item.behaviors.filter(behavior => state.photos[`${id}:${behavior.key}`]) : [];
   openModal(item.name, `${portrait(kind, id, 'hero-portrait')}<p class="scientific">${item.scientific}${animal ? ` · ${item.designation}` : ''}</p><p class="species-fact">${item.fact}</p>
     ${observations.length ? `<div class="behaviors">${observations.map(behavior => `<button data-action="show-photo" data-id="${id}:${behavior.key}">${starsMarkup(behavior.stars)}<span>${behavior.title}</span>${icon('chevron')}</button>`).join('')}</div>` : ''}
@@ -547,13 +544,13 @@ function refreshPassageControls() {
 function refreshLagoon() {
   const offer=lagoonOffer(state);
   const tool=select('lagoon-tool'), status=select('spoonbill-status'), invite=select('lagoon-pin');
-  tool.hidden=tab!=='home' || !offer;
+  tool.hidden=tab==='photo' || !offer;
   tool.classList.toggle('available',!!(offer?.canInvite || offer?.canRestore));
   const restore=select('restore-lagoon');
   if(restore) restore.disabled=!offer?.canRestore;
   const phases={approaching:'黑面琵鷺正飛向潟湖',feeding:`黑面琵鷺覓食中 · 生命力與觀察獎勵 +${SPOONBILL_BONUS}%`,leaving:'黑面琵鷺正離開潟湖'};
   const message=phases[offer?.phase];
-  status.hidden=tab!=='home' || !message;
+  status.hidden=tab==='photo' || !message;
   if(message && status.lastElementChild.textContent!==message) status.lastElementChild.textContent=message;
   if(state.lagoon && offer){
     invite.disabled=!offer.canInvite;
@@ -565,6 +562,7 @@ function refreshLagoon() {
 
 function unlockWetland() {
   if(!restoreLagoon(state)) return;
+  closeModal();
   scene?.sync({raised:SPOONBILL_LAGOON.id});
   setTab('home'); scene?.focusArea(SPOONBILL_LAGOON.id);
   toast('黑面琵鷺潟湖已復育。可邀請鳥群來島度冬。','bird',7000);
@@ -601,10 +599,25 @@ function announcePassage(reward) {
 }
 
 function removeLitter(id) {
+  const item=state.litter.find(litter=>litter.id===id);
   const reward=clearLitter(state,id);
   if (!reward) return;
-  litterPins.get(id)?.remove();
+  const name=getLitter(item?.style).name;
+  const pin=litterPins.get(id);
+  const pinPos=pin && !pin.hidden ? { x: pin.style.left, y: pin.style.top } : null;
+  pin?.remove();
   litterPins.delete(id);
+  const screen=scene?.clearLitterEffect(id);
+  const left=pinPos?.x ?? (screen?.visible ? `${screen.x}px` : null);
+  const top=pinPos?.y ?? (screen?.visible ? `${screen.y}px` : null);
+  if (left && top) {
+    const gain = document.createElement('span');
+    gain.className = 'litter-gain';
+    gain.style.left = left; gain.style.top = top;
+    gain.innerHTML = `清理${name} <strong>+${formatAmount(reward)}</strong>`;
+    select('world').append(gain);
+    setTimeout(() => gain.remove(), 1450);
+  }
   scene?.syncLitter(); refreshStats(); save();
 }
 
@@ -642,7 +655,7 @@ const actions = {
   'locate-restoration': () => { if(tab!=='home') setTab('home'); scene?.focusRestoration(); },
   'go-lagoon': () => {
     if(state.lagoon){ if(tab!=='home') setTab('home'); scene?.focusArea(SPOONBILL_LAGOON.id); }
-    else { setTab('manage'); select('lagoon-card')?.scrollIntoView({block:'nearest'}); }
+    else openLagoonModal();
   },
   'restore-lagoon': unlockWetland, 'invite-spoonbills': welcomeSpoonbills,
   batch: id => { batch = Number(id); renderPanel(); },
@@ -763,7 +776,7 @@ document.addEventListener('keydown', event => {
 
 function placeMarker(id, point) {
   const node=typeof id==='string'?select(id):id;
-  node.hidden = !point?.visible || tab !== 'home';
+  node.hidden = !point?.visible || tab === 'photo';
   if (!node.hidden) {
     node.style.left = `${point.x}px`; node.style.top = `${point.y}px`;
   }
@@ -775,7 +788,7 @@ function placeMarkers(pins,positions,action,symbol,label) {
   for(const item of positions){
     current.add(item.id);
     let node=pins.get(item.id);
-    if(!node && tab==='home' && item.point?.visible){
+    if(!node && tab!=='photo' && item.point?.visible){
       node=document.createElement('button');
       node.className=action==='collect-heart'?'heart-pin':'debris-pin';
       node.dataset.action=action;
@@ -806,7 +819,7 @@ preloadAnimalModels().finally(() => {
       },
       onRestorationPosition: (point,settled) => {
         const restore=placeMarker('goal-action',point);
-        select('locate-restoration').hidden=!settled||tab!=='home'||!restore.dataset.id||!restore.hidden;
+        select('locate-restoration').hidden=!settled||tab==='photo'||!restore.dataset.id||!restore.hidden;
       },
       onLitterPositions: items => placeMarkers(litterPins,items,'clear-litter','bag',item=>`清理${getLitter(item.style).name}`),
       onBottlePosition: point => placeMarker('bottle-pin', point),

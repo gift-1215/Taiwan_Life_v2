@@ -1,4 +1,4 @@
-import { ANIMALS, HABITATS, LITTER, getAnimal, getAnimalHabitat, getHabitat, getLitter } from './data.js';
+import { ANIMALS, HABITATS, LAGOON_ANIMALS, LITTER, SPOONBILL_LAGOON, getAnimal, getAnimalHabitat, getHabitat, getLitter } from './data.js';
 import { whole, UNIT } from './amount.js';
 
 export const SAVE_KEY = 'taiwan-life-save-v2';
@@ -18,45 +18,68 @@ export const SPOONBILL_COOLDOWN_MS = 360_000;
 export const SPOONBILL_BONUS = 25;
 export const MAX_STARS = ANIMALS.reduce((sum, animal) => sum + animal.behaviors.reduce((total, behavior) => total + behavior.stars, 0), 0);
 const PHOTO_SLOTS = ANIMALS.reduce((sum, animal) => sum + animal.behaviors.length, 0);
-// Base production scale, previous habitat level, and restoration price in whole life-force.
+
+// Calibrated dual-exponential idle economy (~90 days @ 2h active + 8h offline cap to deep-water).
+// Base production scale, previous habitat required level, and restoration price in whole life-force.
 const HABITAT_ECONOMY = {
   foothill: [1n, 0, 0n],
-  'rain-tree': [7n, 10, 260n],
-  'rain-pool': [19n, 13, 3_000_000n],
-  dune: [44n, 17, 375_000_000n],
-  'log-valley': [98n, 22, 17_000_000_000n],
-  'fern-ridge': [210n, 25, 160_000_000_000n],
-  ridge: [420n, 30, 820_000_000_000n],
-  'cloud-forest': [850n, 35, 4_300_000_000_000n],
-  'spring-creek': [1500n, 40, 15_000_000_000_000n],
-  'turtle-shore': [2700n, 45, 58_000_000_000_000n],
-  'deep-water': [4700n, 50, 180_000_000_000_000n],
+  'rain-tree': [6n, 10, 800n],
+  'rain-pool': [42n, 18, 420_000n],
+  dune: [320n, 26, 120_000_000n],
+  'log-valley': [2_600n, 34, 32_000_000_000n],
+  'fern-ridge': [22_000n, 42, 7_500_000_000_000n],
+  ridge: [190_000n, 50, 1_800_000_000_000_000n],
+  'cloud-forest': [1_700_000n, 58, 420_000_000_000_000_000n],
+  'spring-creek': [16_000_000n, 66, 95_000_000_000_000_000_000n],
+  'turtle-shore': [150_000_000n, 74, 12_000_000_000_000_000_000_000n],
+  'deep-water': [1_500_000_000n, 82, 450_000_000_000_000_000_000_000n],
 };
-const EARLIER_HABITAT_WEIGHTS = [100n,65n,48n,38n,31n,25n,20n,16n,13n,11n,9n];
+const LEGACY_V1_SCALES = {
+  foothill: 1n, 'rain-tree': 7n, 'rain-pool': 19n, dune: 44n, 'log-valley': 98n,
+  'fern-ridge': 210n, ridge: 420n, 'cloud-forest': 850n, 'spring-creek': 1500n,
+  'turtle-shore': 2700n, 'deep-water': 4700n,
+};
+const EARLIER_HABITAT_WEIGHTS = [100n, 65n, 48n, 38n, 31n, 25n, 20n, 16n, 13n, 11n, 9n];
 const OBSERVATION_ROUND_MS = FIELD_HEART_INTERVAL_MS + FIELD_HEART_MS;
 const LITTER_SLOTS = 3;
 const legacyOrder = ['foothill','rain-tree','spring-creek','rain-pool','dune','log-valley','fern-ridge','ridge','cloud-forest','turtle-shore','deep-water'];
 const SAFE_IMAGE = /^data:image\/(?:jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
 function curve(early, middle = early) {
   let numerator = 1n, divisor = 1n;
-  return Array.from({ length: 100 }, (_, index) => {
+  const table = Array.from({ length: 100 }, (_, index) => {
     if (index) {
       numerator *= BigInt(index < 10 ? early : middle);
       divisor *= 100n;
     }
     return [numerator, divisor];
   });
+  table.tailRate = BigInt(middle);
+  return table;
 }
 
-const habitatPricing = curve(116, 118);
-const wildlifeProduction = curve(106);
-const observationProduction = curve(110);
-const wildlifePricing = curve(149);
+function powBig(base, exp) {
+  let result = 1n, factor = base, e = exp;
+  while (e > 0n) {
+    if (e & 1n) result *= factor;
+    factor *= factor;
+    e >>= 1n;
+  }
+  return result;
+}
+
+// Dual-exponential curves: cost grows faster than income (1.21 vs 1.08),
+// so every level produces strictly larger absolute gains while pacing naturally to ~3 months.
+const habitatProduction = curve(108);
+const habitatPricing = curve(117, 121);
+const wildlifeProduction = curve(110);
+const observationProduction = curve(112);
+const wildlifePricing = curve(155);
 const displayLevel = level => level <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(level) : level;
 
 export function newGame(timestamp = Date.now()) {
   return {
-    version: 2, economyRevision: 1, energy: 0n, energyFraction: 0n, hearts: 0n, lastTick: timestamp,
+    version: 2, economyRevision: 2, energy: 0n, energyFraction: 0n, hearts: 0n, lastTick: timestamp,
     habitats: {}, photos: {}, unreadPhotos: [], printing: null, litter: [], nextLitterAt: 0, lastLitterStyle: null,
     fieldHearts: {}, bottle: null, nextBottleAt: 0, migration: null, lagoon: null,
     settings: { sound: false, reducedMotion: false },
@@ -85,12 +108,16 @@ function islandScale(state,habitat) {
 
 function grow(base, table, level) {
   const current = BigInt(level);
-  const [numerator, divisor] = table[current <= 100n ? Number(current - 1n) : 99];
-  if (current <= 100n) return base * numerator / divisor;
-  // Exponential growth slows to a polynomial past the last terrain milestone.
-  const after = current - 100n;
-  const factor = 1000n + 165n * after + 14n * after * after;
-  return base * numerator * factor / (divisor * 1000n);
+  if (current <= 100n) {
+    const [numerator, divisor] = table[Number(current - 1n)];
+    return base * numerator / divisor;
+  }
+  // True compounding continues smoothly past Lv.100 without polynomial collapse.
+  const [numerator, divisor] = table[99];
+  const extra = current - 100n;
+  const tailNum = powBig(table.tailRate, extra);
+  const tailDen = powBig(100n, extra);
+  return base * numerator * tailNum / (divisor * tailDen);
 }
 
 export function residentCount(level) {
@@ -111,14 +138,14 @@ export function collectionMultiplier(state) {
 
 export function habitatRates(habitat, entry, state) {
   if (!entry) return { energy: 0n, heartYield: 0n, wildlifeEnergy: 0n };
-  const scale = state ? islandScale(state,habitat) : HABITAT_ECONOMY[habitat.id][0];
+  const scale = state ? islandScale(state, habitat) : HABITAT_ECONOMY[habitat.id][0];
   const count = BigInt(residentCount(entry.animalLevel));
-  const heartYield = grow(5000n,observationProduction,entry.animalLevel)*scale;
-  const restoration = entry.level >= 100 ? 180n : entry.level >= 50 ? 151n : entry.level >= 10 ? 127n : 100n;
-  const terrain = (4000n + 410n*(BigInt(entry.level)-1n))*scale*restoration/100n;
-  const wildlife = grow(1000n,wildlifeProduction,entry.animalLevel)*(2n**(count-1n));
-  const energy = terrain*wildlife/1000n;
-  return {energy,heartYield,wildlifeEnergy:energy-terrain};
+  const heartYield = grow(5000n, observationProduction, entry.animalLevel) * scale;
+  const restoration = entry.level >= 100 ? 300n : entry.level >= 50 ? 190n : entry.level >= 10 ? 135n : 100n;
+  const terrain = grow(4000n, habitatProduction, entry.level) * scale * restoration / 100n;
+  const wildlife = grow(1000n, wildlifeProduction, entry.animalLevel) * (2n ** (count - 1n));
+  const energy = terrain * wildlife / 1000n;
+  return { energy, heartYield, wildlifeEnergy: energy - terrain };
 }
 
 const visitorMultiplier=(state,timestamp)=>BigInt(spoonbillsFeeding(state,timestamp)?100+SPOONBILL_BONUS:100);
@@ -138,7 +165,7 @@ export function rates(state, timestamp = state.lastTick) {
 
 export function lagoonOffer(state, timestamp = state.lastTick) {
   if (!state.habitats['rain-pool']) return null;
-  const cost = whole(5_500_000);
+  const cost = whole(350_000);
   const lagoon = state.lagoon;
   const visit = lagoon?.visit;
   return {
@@ -273,11 +300,16 @@ export function plantDiscoveries(state) {
   return discovered;
 }
 
+export function isAnimalUnlocked(state, animalId) {
+  if (LAGOON_ANIMALS.has(animalId)) return !!state.lagoon;
+  const habitat = getAnimalHabitat(animalId);
+  return !!(habitat && state.habitats[habitat.id]);
+}
+
 export function schedulePhoto(state, animalId, behaviorKey, image, timestamp = Date.now()) {
   const specimen = getAnimal(animalId);
   const behavior = specimen?.behaviors.find(item => item.key === behaviorKey);
-  const habitat = getAnimalHabitat(animalId);
-  if (!habitat || !state.habitats[habitat.id] || !behavior || state.printing || !validImage(image)) return null;
+  if (!isAnimalUnlocked(state, animalId) || !behavior || state.printing || !validImage(image)) return null;
   state.printing = {
     animal: animalId, behavior: behavior.key, stars: behavior.stars, image,
     takenAt: timestamp, readyAt: timestamp + PHOTO_PRINT_MS,
@@ -289,8 +321,16 @@ function finishPrint(state, timestamp) {
   const photo = state.printing;
   const key = `${photo.animal}:${photo.behavior}`;
   const fresh = !state.photos[key];
-  const area=getAnimalHabitat(photo.animal);
-  const perHeart=habitatRates(area,state.habitats[area.id],state).heartYield;
+  let perHeart;
+  if (LAGOON_ANIMALS.has(photo.animal)) {
+    const refArea = getHabitat('rain-pool');
+    perHeart = state.habitats['rain-pool']
+      ? habitatRates(refArea, state.habitats['rain-pool'], state).heartYield
+      : rates(state, timestamp).heartRound / 2n;
+  } else {
+    const area = getAnimalHabitat(photo.animal);
+    perHeart = habitatRates(area, state.habitats[area.id], state).heartYield;
+  }
   const amount=fresh?perHeart*BigInt(8+photo.stars*4)/10n:perHeart/6n;
   const reward=amount*visitorMultiplier(state,timestamp)/100n;
   state.photos[key] = photo;
@@ -310,17 +350,24 @@ function credit(state, elapsedMs, timestamp) {
 
 function spawnLitter(state,timestamp,random) {
   const occupied=new Set(state.litter.map(item=>item.id));
+  const perHabitat=new Map();
+  for(const item of state.litter) perHabitat.set(item.habitat,(perHabitat.get(item.habitat)??0)+1);
   const candidates=HABITATS.filter(area=>area.style!=='ocean'&&state.habitats[area.id]).flatMap(area=>
     Array.from({length:LITTER_SLOTS},(_,slot)=>({habitat:area.id,slot,id:`${area.id}:${slot}`})))
     .filter(item=>!occupied.has(item.id));
   const count=Math.min(candidates.length,1+Math.floor(random()*3));
   const litter=[];
   for(let i=0;i<count;i++){
-    const [item]=candidates.splice(Math.floor(random()*candidates.length),1);
+    // Spread litter across habitats with the fewest existing pieces first to avoid clustering.
+    const minCount=Math.min(...candidates.map(c=>perHabitat.get(c.habitat)??0));
+    const preferred=candidates.filter(c=>(perHabitat.get(c.habitat)??0)===minCount);
+    const chosen=preferred[Math.floor(random()*preferred.length)];
+    candidates.splice(candidates.indexOf(chosen),1);
+    perHabitat.set(chosen.habitat,(perHabitat.get(chosen.habitat)??0)+1);
     const options=LITTER.filter(style=>style.id!==state.lastLitterStyle);
     let pick=random()*options.reduce((sum,style)=>sum+style.weight,0);
     const style=options.find(option=>(pick-=option.weight)<0).id;
-    litter.push({...item,angle:(item.slot+random())*Math.PI*2/LITTER_SLOTS,style});
+    litter.push({...chosen,angle:(chosen.slot+random())*Math.PI*2/LITTER_SLOTS,style});
     state.lastLitterStyle=style;
   }
   if(litter.length) state.litter=[...state.litter,...litter];
@@ -459,20 +506,36 @@ export function restoreSave(raw, timestamp = Date.now()) {
         restoredAt: validTimestamp(entry.restoredAt) ? Math.min(timestamp, entry.restoredAt) : timestamp,
       };
     }
-    if(saved.economyRevision===1) state.energyFraction=parseAmount(saved.energyFraction)%UNIT;
-    else {
+    if (saved.economyRevision === 2) {
+      state.energyFraction = parseAmount(saved.energyFraction) % UNIT;
+    } else if (saved.economyRevision === 1) {
+      const latestId = HABITATS[islandTier(state)].id;
+      const oldScale = LEGACY_V1_SCALES[latestId] ?? 1n;
+      const newScale = HABITAT_ECONOMY[latestId][0];
+      state.energy = state.energy * newScale / oldScale;
+      state.hearts = state.hearts * newScale / oldScale;
+    } else {
       const oldTier=Math.max(0,legacyOrder.findLastIndex(id=>state.habitats[id]));
       const oldScale=oldTier===2?240_000n:4000n**BigInt(oldTier>2?oldTier-1:oldTier);
       const newScale=HABITAT_ECONOMY[HABITATS[islandTier(state)].id][0];
       state.energy=state.energy*newScale/oldScale;
       state.hearts=state.hearts*newScale/oldScale;
     }
+    if (state.habitats['rain-pool'] && validTimestamp(saved.lagoon?.restoredAt) && saved.lagoon.restoredAt <= timestamp) {
+      const { restoredAt, visit } = saved.lagoon;
+      const startedAt = visit?.startedAt;
+      const visitValid = validTimestamp(startedAt) && startedAt >= restoredAt && startedAt <= timestamp;
+      const arrivesAt = startedAt + SPOONBILL_APPROACH_MS;
+      const departsAt = arrivesAt + SPOONBILL_STAY_MS;
+      const endsAt = departsAt + SPOONBILL_EXIT_MS;
+      state.lagoon = { restoredAt, nextVisitAt: visitValid ? endsAt + SPOONBILL_COOLDOWN_MS : restoredAt,
+        visit: visitValid ? { startedAt, arrivesAt, departsAt, endsAt } : null };
+    }
     const migrateAnimal = id => id === 'deer' ? 'muntjac' : id;
     const readPhoto = photo => {
       if (!photo || !validImage(photo.image) || !validTimestamp(photo.takenAt)) return null;
       const animalId = migrateAnimal(photo.animal);
-      const habitat = getAnimalHabitat(animalId);
-      if (!state.habitats[habitat?.id]) return null;
+      if (!isAnimalUnlocked(state, animalId)) return null;
       const behavior = getAnimal(animalId)?.behaviors.find(item => item.key === photo.behavior);
       if (!behavior) return null;
       const duration = photo.readyAt - photo.takenAt;
@@ -489,16 +552,6 @@ export function restoreSave(raw, timestamp = Date.now()) {
     }
     if (Array.isArray(saved.unreadPhotos)) state.unreadPhotos = [...new Set(saved.unreadPhotos.slice(0,PHOTO_SLOTS).map(key => typeof key === 'string' ? key.replace(/^deer:/, 'muntjac:') : key).filter(key => typeof key === 'string' && Object.hasOwn(state.photos,key)))];
     state.printing = readPhoto(saved.printing);
-    if (state.habitats['rain-pool'] && validTimestamp(saved.lagoon?.restoredAt) && saved.lagoon.restoredAt <= timestamp) {
-      const { restoredAt, visit } = saved.lagoon;
-      const startedAt = visit?.startedAt;
-      const visitValid = validTimestamp(startedAt) && startedAt >= restoredAt && startedAt <= timestamp;
-      const arrivesAt = startedAt + SPOONBILL_APPROACH_MS;
-      const departsAt = arrivesAt + SPOONBILL_STAY_MS;
-      const endsAt = departsAt + SPOONBILL_EXIT_MS;
-      state.lagoon = { restoredAt, nextVisitAt: visitValid ? endsAt + SPOONBILL_COOLDOWN_MS : restoredAt,
-        visit: visitValid ? { startedAt, arrivesAt, departsAt, endsAt } : null };
-    }
     if (state.habitats['cloud-forest']) {
       if (Number.isFinite(saved.bottle?.angle)) state.bottle = { angle: saved.bottle.angle % (Math.PI * 2) };
       const migration = saved.migration;

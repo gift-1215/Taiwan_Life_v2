@@ -235,7 +235,7 @@ button.tool:hover, .nav-button:hover { color: #246447; }
 .lagoon-pin .icon { color: #3b8375; }
 .lagoon-pin::after { background: #fff9e7; }
 .lagoon-pin:disabled, .lagoon-pin:disabled::after { background: #e5f0e9; color: #47655d; opacity: 1; }
-.arrival-pin, .heart-gain { position: absolute; z-index: 2; }
+.arrival-pin, .heart-gain, .litter-gain { position: absolute; z-index: 2; }
 .heart-pin { color: #bc3c41; transform: translate(-50%,-86%); }
 .heart-pin .icon { fill: none; stroke-width: 2.5; width: 13px; height: 13px; }
 .heart-pin .icon.sticker { width: 24px; height: 24px; animation: heart-bob 2.4s ease-in-out infinite; }
@@ -245,7 +245,10 @@ button.tool:hover, .nav-button:hover { color: #246447; }
 .arrival-pin .icon { width: 15px; height: 15px; fill: #e7bb60; }
 .arrival-pin .icon.sticker, .litter-pin .icon.sticker { width: 22px; height: 22px; }
 .heart-gain { pointer-events: none; color: #934e46; background: #fbefe2; border-radius: 9px; padding: 4px 8px; white-space: nowrap; font-size: 13px; font-weight: 750; animation: heart-gain 1.2s ease-out both; }
+.litter-gain { pointer-events: none; display: inline-flex; align-items: center; gap: 5px; color: #245742; background: #eef8e4f5; border: 1px solid #d4eac5; box-shadow: 0 4px 14px #1f4d3b2b; border-radius: 10px; padding: 5px 10px; white-space: nowrap; font-size: 12.5px; font-weight: 720; animation: litter-gain 1.45s ease-out both; }
+.litter-gain strong { color: #1b6b45; font-variant-numeric: tabular-nums; }
 @keyframes heart-gain { 0% { transform: translate(-50%,-70%); } 77% { opacity: 1; } 100% { transform: translate(-50%,-200%); opacity: 0; } }
+@keyframes litter-gain { 0% { transform: translate(-50%,-50%) scale(.88); opacity: 0; } 14% { transform: translate(-50%,-90%) scale(1.03); opacity: 1; } 78% { opacity: 1; } 100% { transform: translate(-50%,-220%) scale(.98); opacity: 0; } }
 .toast-root { position: absolute; z-index: 19; top: calc(88px + var(--safe-top)); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; justify-content: center; gap: 6px; width: min(100% - 26px, 490px); pointer-events: none; }
 .toast { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; max-width: 100%; border: 1px solid #f7f8ef; padding: 9px 12px; color: #2a584c; background: #f6f7eff4; box-shadow: 0 8px 30px #16374731; border-radius: 12px; font-size: 12px; line-height: 1.45; backdrop-filter: blur(12px); animation: appear .23s ease-out both; }
 .toast .icon { width: 17px; height: 17px; }

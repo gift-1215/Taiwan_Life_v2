@@ -38,71 +38,74 @@ function sculpt(parent,sections,palette,speckle=0) {
 }
 
 export function mudskipper() {
-  const model=new THREE.Group(), body=joint(model,0,.105,0), tail=joint(body,0,-.015,-.255), fins=[];
-  sculpt(body,[[-.28,-.012,.029,.037],[-.21,-.005,.064,.059],[-.065,.003,.104,.084],
-    [.095,.022,.125,.090],[.204,.034,.113,.083],[.265,.012,.087,.047],[.285,.014,.025,.016]],
-    ['#d6c09b','#85735e','#524b45'],.38);
-  sculpt(tail,[[-.225,-.005,.010,.045],[-.178,0,.023,.077],[-.123,.002,.029,.055],
-    [-.062,.008,.049,.041],[.032,.012,.049,.045]],['#bea483','#6c6d61','#8e684b'],.31);
-  for(const [z,h,length] of [[-.097,.147,.142],[.040,.164,.106]]){
-    const fin=oval(body,'#796954',[0,h,z],[.024,.079,length]);
-    fin.rotation.x=-.33;
-    for(let i=0;i<4;i++) twig(body,'#b9a07d',[.018,.092,z-.064+i*.025],[.014,h+.056,z-.10+i*.032],.006,true);
-  }
+  const model=new THREE.Group(), body=joint(model,0,.072,0), tail=joint(body,0,-.012,-.255), fins=[];
+  const dorsal=joint(body,0,.068,.025);
+  sculpt(body,[[-.28,-.010,.024,.028],[-.21,-.004,.052,.048],[-.065,.002,.082,.066],
+    [.095,.016,.098,.072],[.205,.024,.090,.065],[.265,.008,.070,.038],[.285,.010,.020,.013]],
+    ['#cbb692','#7b6d58','#4d4741'],.36);
+  sculpt(tail,[[-.225,-.004,.009,.042],[-.178,0,.019,.068],[-.123,.002,.024,.048],
+    [-.062,.006,.040,.034],[.032,.009,.040,.038]],['#b79f7f','#69685d','#85644a'],.30);
+  const frontDorsal=oval(dorsal,'#70624e',[0,.055,.018],[.015,.068,.082]);
+  frontDorsal.rotation.x=-.26;
+  for(let i=0;i<4;i++) twig(dorsal,'#b8a07e',[0,.012,-.030+i*.022],[0,.095,-.052+i*.028],.005,true);
+  const backDorsal=oval(body,'#756752',[0,.092,-.105],[.015,.052,.118]);
+  backDorsal.rotation.x=-.24;
   for(const side of sides){
-    const fin=joint(body,side*.076,-.043,.067);
-    oval(fin,'#a5926f',[side*.046,-.016,-.034],[.083,.032,.090]).rotation.y=side*-.39;
-    oval(fin,'#bd9d73',[side*.092,-.033,-.073],[.084,.018,.073]).rotation.y=side*-.50;
+    const fin=joint(body,side*.066,-.026,.068);
+    oval(fin,'#9d8b6b',[side*.044,-.014,-.026],[.076,.024,.078]).rotation.y=side*-.36;
+    oval(fin,'#b59870',[side*.084,-.028,-.060],[.076,.015,.064]).rotation.y=side*-.48;
     fins.push({fin,side});
-    oval(body,'#907960',[side*.066,.120,.169],[.053,.057,.047]);
-    oval(body,'#ceb58b',[side*.073,.147,.179],[.043,.040,.037]);
-    oval(body,'#2f2c29',[side*.081,.152,.205],[.028,.028,.018]);
-    oval(body,'#fff5cf',[side*.075,.165,.217],[.009,.009,.006]);
-    twig(body,'#574735',[side*.078,.013,.262],[side*.045,-.001,.274],.008,true);
-    for(const [i,z] of [-.215,-.165,-.103,-.052,-.005,.046,.109,.163].entries()){
-      const y=.019+.029*(i%2);
-      const x=(.055+Math.sin(i*.38)*.06)*side;
-      oval(body,i%2?'#a4c4c3':'#adbfac',[x,y,z],[.011,.010,.019]);
+    oval(body,'#88745b',[side*.052,.088,.172],[.040,.044,.038]);
+    oval(body,'#c8b087',[side*.057,.110,.180],[.033,.032,.030]);
+    oval(body,'#272523',[side*.064,.114,.202],[.022,.022,.015]);
+    oval(body,'#fff5cf',[side*.060,.124,.211],[.007,.007,.005]);
+    twig(body,'#524333',[side*.064,.008,.260],[side*.038,-.002,.272],.007,true);
+    for(const [i,z] of [-.21,-.155,-.10,-.045,.01,.065,.12,.165].entries()){
+      const y=.014+.022*(i%2);
+      const x=(.048+Math.sin(i*.42)*.042)*side;
+      oval(body,i%2?'#99bdbd':'#a8bba7',[x,y,z],[.009,.008,.015]);
     }
   }
-  model.scale.setScalar(1.48);
+  model.scale.setScalar(.86);
   batchSculpture(model,false);
   attachBodyColliders(model);
-  return {model,body,tail,fins};
+  return {model,body,tail,fins,dorsal};
 }
 
 export function fiddlerCrab(major) {
-  const model=new THREE.Group(), body=joint(model,0,.123,0), legs=[], arms=[];
-  sculpt(body,[[-.124,0,.045,.019],[-.099,.011,.139,.059],[-.030,.019,.166,.079],
-    [.070,.015,.157,.068],[.113,.009,.126,.032],[.123,.006,.060,.016]],
-    ['#d6aa78','#925843','#6e5145'],.44);
+  const model=new THREE.Group(), body=joint(model,0,.085,0), legs=[], arms=[];
+  sculpt(body,[[-.110,0,.048,.016],[-.088,.009,.155,.046],[-.025,.015,.186,.058],
+    [.062,.012,.174,.052],[.102,.007,.138,.028],[.114,.005,.066,.014]],
+    ['#d5a170','#8e513e','#694b41'],.40);
   for (const side of sides){
-    const stem=[side*.062,.048,.094], end=[side*.088,.154,.128];
-    twig(body,'#906a52',stem,end,.017);
-    oval(body,'#3b302c',end,[.027,.022,.023]);
-    oval(body,'#edc49c',[side*.091,.161,.148],[.008,.008,.004]);
+    const stem=[side*.052,.038,.094], end=[side*.072,.132,.118];
+    twig(body,'#8b644d',stem,end,.013);
+    oval(body,'#2d2421',end,[.021,.018,.018]);
+    oval(body,'#f4d0a8',[side*.074,.138,.134],[.006,.006,.004]);
     for (let i=0;i<4;i++){
-      const z=.075-i*.053, leg=joint(body,side*.115,-.012,z);
-      const reach=.127-.012*Math.abs(i-1), toe=joint(leg,side*reach,-.013,.057-i*.050);
-      twig(leg,'#a37652',[0,0,0],toe.position.toArray(),.025);
-      oval(leg,'#af815e',toe.position.toArray(),[.032,.026,.028]);
-      twig(toe,'#c19569',[0,0,0],[side*.055,-.086,.027-i*.014],.018,true);
-      twig(toe,'#886549',[side*.055,-.086,.027-i*.014],[side*.080,-.105,.025-i*.014],.009,true);
+      const z=.068-i*.046, leg=joint(body,side*.132,-.008,z);
+      const reach=.128-.010*Math.abs(i-1), toe=joint(leg,side*reach,-.010,.048-i*.042);
+      twig(leg,'#9e704d',[0,0,0],toe.position.toArray(),.021);
+      oval(leg,'#aa7c59',toe.position.toArray(),[.027,.022,.024]);
+      twig(toe,'#ba8f64',[0,0,0],[side*.058,-.068,.022-i*.012],.015,true);
+      twig(toe,'#846045',[side*.058,-.068,.022-i*.012],[side*.084,-.082,.020-i*.012],.008,true);
       legs.push({leg,toe,side,i});
     }
-    const g=side===major?1:.43;
-    const arm=joint(body,side*.121,.006,.079), claw=joint(arm,side*.083*g,.011,.069*g);
-    twig(arm,'#b17e58',[0,0,0],claw.position.toArray(),.035*g);
+    const g=side===major?1.14:.36;
+    const arm=joint(body,side*.135,.006,.078), claw=joint(arm,side*.082*g,.014,.068*g);
+    twig(arm,'#b17b54',[0,0,0],claw.position.toArray(),.032*g);
     claw.scale.setScalar(g);
-    oval(claw,'#e3b07f',[side*.057,.025,.079],[.081,.054,.101]).rotation.y=side*.25;
-    const jaw=joint(claw,side*.030,.003,.114);
-    twig(jaw,'#fae1b8',[0,0,0],[side*.018,-.015,.093],.020);
-    twig(jaw,'#f7e3bd',[side*.018,-.015,.093],[side*.025,.027,.133],.012,true);
-    twig(claw,'#f7deaf',[side*.078,.050,.090],[side*.105,.033,.180],.025);
-    twig(claw,'#f5e3c2',[side*.105,.033,.180],[side*.060,.022,.257],.014,true);
+    const palmColor=side===major?'#f3b87e':'#c48e66';
+    const fingerColor=side===major?'#ffebcb':'#dfb48c';
+    oval(claw,palmColor,[side*.056,.024,.078],[.086,.056,.106]).rotation.y=side*.24;
+    const jaw=joint(claw,side*.028,.004,.114);
+    twig(jaw,fingerColor,[0,0,0],[side*.016,-.014,.095],.020);
+    twig(jaw,fingerColor,[side*.016,-.014,.095],[side*.022,.026,.138],.012,true);
+    twig(claw,fingerColor,[side*.078,.050,.090],[side*.106,.032,.184],.025);
+    twig(claw,fingerColor,[side*.106,.032,.184],[side*.058,.022,.264],.014,true);
     arms.push({arm,jaw,side,big:side===major});
   }
-  model.scale.setScalar(1.30);
+  model.scale.setScalar(.80);
   batchSculpture(model,false);
   attachBodyColliders(model);
   return {model,body,arms,legs};

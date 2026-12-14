@@ -27,7 +27,7 @@ const times = {
   dawn: { sky: '#f6f6ff', earth: '#e4d2bc', sun: '#ffe2bd', power: 2.25, ambient: 1.45, water: ['#94d6cd', '#c0eacb', '#60b6cc', '#fff0d6'] },
 };
 const waterColors = ['tide', 'lightWater', 'openWater', 'highlight'];
-const markerHeight = { muntjac: 1.36, magpie: .73, salmon:.44, frog: .48, hare: .94, pangolin: .59, civet: .84, leopardcat: .85, bear: 1.7, turtle: .77, whale: 2.85 };
+const markerHeight = { muntjac: 1.36, magpie: .73, salmon:.44, frog: .48, hare: .94, pangolin: .59, civet: .84, leopardcat: .85, bear: 1.7, turtle: .77, whale: 2.85, spoonbill: 1.48, mudskipper: .44, fiddlercrab: .38 };
 const touchReactions = {
   muntjac:{ seconds:1.72, windup:.22, idle:'muntjac-alert', move:'trot', speed:2.12, range:2.38 },
   hare:{ seconds:1.54, windup:.14, idle:'hare-hop', move:'hop', speed:1.72, range:1.56 },
@@ -247,6 +247,7 @@ export class IslandScene {
     if (!force && this.state.litter === this.renderedLitter) return;
     this.renderedLitter = this.state.litter;
     this.debris??=new Map();
+    this.clearingLitter??=[];
     const ids=new Set(this.state.litter.map(item=>item.id));
     for(const [id,{model}] of this.debris){
       if(ids.has(id)) continue;
@@ -262,32 +263,65 @@ export class IslandScene {
       if(!point) continue;
       const model=makeLitter(litter.style);
       model.position.copy(point);
-      model.scale.setScalar(1.29);
+      model.scale.setScalar(1.65);
+      model.userData.phase=Math.random()*TAU;
       attachBodyColliders(model);
       this.world.add(model);
       this.debris.set(litter.id,{id:litter.id,style:litter.style,model});
     }
   }
 
-  litterSite(area,angle) {
-    let best=null, score=-Infinity;
-    const step=angle/TAU*area.polygon.length;
-    for(let i=0;i<96;i++){
-      const t=(step+i*.618)%area.polygon.length, index=Math.floor(t);
-      const a=area.polygon[index],b=area.polygon[(index+1)%area.polygon.length];
-      const reach=.81+(i%4)*.029;
-      const x=area.x+THREE.MathUtils.lerp(a[0],b[0],t-index)*reach;
-      const z=area.z+THREE.MathUtils.lerp(a[1],b[1],t-index)*reach;
-      const y=this.surface.target(x,z);
-      if(y<SEA_LEVEL+.17||this.obstacles.some(blocker=>
-        ((x-blocker.x)/(blocker.rx+.34))**2+((z-blocker.z)/(blocker.rz+.34))**2<1)) continue;
-      if([...this.debris.values()].some(({model})=>Math.hypot(x-model.position.x,z-model.position.z)<2.05)) continue;
-      const onShore=Array.from({length:8},(_,j)=>j*TAU/8).some(angle=>
-        this.surface.target(x+Math.cos(angle)*2.6,z+Math.sin(angle)*2.6)<SEA_LEVEL-.04);
-      const quality=(onShore?3:0)-Math.abs(y-.43)*.65-i*.002;
-      if(quality>score){ best=new THREE.Vector3(x,y+.075,z); score=quality; }
+  clearLitterEffect(id) {
+    const item=this.debris?.get(id);
+    if(!item) return null;
+    this.debris.delete(id);
+    const screen=this.project(item.model.position.clone().add(new THREE.Vector3(0,.65,0)));
+    if(this.state.settings.reducedMotion){
+      this.world.remove(item.model);
+      disposeCustom(item.model);
+      return screen;
     }
-    return best;
+    const {model}=item;
+    if(model.userData.ring) model.userData.ring.visible=false;
+    for(const wisp of model.userData.stink??[]) wisp.mesh.visible=false;
+    const materials=[];
+    model.traverse(node=>{
+      if(!node.isMesh || !node.material) return;
+      const mat=node.material.clone();
+      mat.transparent=true;
+      node.material=mat;
+      materials.push({mat,baseOpacity:mat.opacity??1});
+    });
+    this.clearingLitter??=[];
+    this.clearingLitter.push({
+      model, materials, start:performance.now(), duration:950,
+      startY:model.position.y, startScale:model.scale.x,
+    });
+    return screen;
+  }
+
+  litterSite(area,angle) {
+    const existing=[...this.debris.values()];
+    const step=angle/TAU*area.polygon.length;
+    for(const minGap of [4.6, 2.8, 1.8]){
+      let best=null, score=-Infinity;
+      for(let i=0;i<110;i++){
+        const t=(step+i*.618034)%area.polygon.length, index=Math.floor(t);
+        const a=area.polygon[index],b=area.polygon[(index+1)%area.polygon.length];
+        const reach=.42+(i%5)*.118;
+        const x=area.x+THREE.MathUtils.lerp(a[0],b[0],t-index)*reach;
+        const z=area.z+THREE.MathUtils.lerp(a[1],b[1],t-index)*reach;
+        const y=this.surface.target(x,z);
+        if(y<SEA_LEVEL+.15||this.obstacles.some(blocker=>
+          ((x-blocker.x)/(blocker.rx+.42))**2+((z-blocker.z)/(blocker.rz+.42))**2<1)) continue;
+        if(existing.some(({model})=>Math.hypot(x-model.position.x,z-model.position.z)<minGap)) continue;
+        const minDist=existing.length?Math.min(...existing.map(({model})=>Math.hypot(x-model.position.x,z-model.position.z))):8;
+        const quality=Math.min(minDist,8)*.55-Math.abs(y-.6)*.35-i*.003;
+        if(quality>score){ best=new THREE.Vector3(x,y+.085,z); score=quality; }
+      }
+      if(best) return best;
+    }
+    return null;
   }
 
   landUnder(x,z) { return this.surface.height(x,z); }
@@ -374,20 +408,28 @@ export class IslandScene {
     this.projectCamera();
   }
 
+  wetlandActors() {
+    return this.wetland?.group.visible ? this.wetland.actors.filter(actor=>actor.model.visible) : [];
+  }
+
+  subjectWorldPos(subject) {
+    return subject.model.getWorldPosition(new THREE.Vector3());
+  }
+
   subjectByKey(key) {
-    return this.residents.get(key) ?? this.field.guests.find(guest=>guest.key===key);
+    return this.residents.get(key) ?? this.field.guests.find(guest=>guest.key===key) ?? this.wetland?.actors.find(actor=>actor.key===key);
   }
 
   focusResident(key, highlight = false) {
     const resident = this.subjectByKey(key);
     if (!resident) return;
     if (resident.guest || resident.initialized) {
-      this.target.copy(resident.model.position);
+      this.target.copy(this.subjectWorldPos(resident));
     } else {
       this.target.copy(this.residentPosition(resident,resident.track.point));
     }
-    this.target.y=Math.max(SEA_LEVEL,this.target.y)+markerHeight[resident.id]*.42;
-    this.zoom = resident.id==='whale' ? 1.55 : resident.river?2.54:1.95;
+    this.target.y=Math.max(SEA_LEVEL,this.target.y)+(markerHeight[resident.id]??.8)*.42;
+    this.zoom = resident.id==='whale' ? 1.55 : ['mudskipper','fiddlercrab'].includes(resident.id) ? 3.2 : resident.river?2.54:1.95;
     this.projectCamera();
     if (highlight) {
       const start = Math.max(performance.now(), resident.revealAt ?? 0);
@@ -520,10 +562,11 @@ export class IslandScene {
     if (key && !this.following) this.freeView = { target: this.target.clone(), zoom: this.zoom };
     this.following = key;
     if (key) {
-      const model = this.subjectByKey(key).model;
-      this.zoom = model.userData.animal==='whale'?2.25:2.48*LAND_SCALE;
-      this.center.copy(model.position);
-      this.center.y += markerHeight[model.userData.animal]*.40;
+      const subject = this.subjectByKey(key), model = subject.model;
+      const id = subject.id ?? model.userData.animal;
+      this.zoom = id==='whale'?2.25:['mudskipper','fiddlercrab'].includes(id)?3.9*LAND_SCALE:2.48*LAND_SCALE;
+      this.center.copy(this.subjectWorldPos(subject));
+      this.center.y += (markerHeight[id]??.8)*.40;
     }
     else {
       this.direction = HOME_YAW; this.tilt = HOME_TILT;
@@ -618,11 +661,22 @@ export class IslandScene {
         break;
       }
     }
+    if (!resident && this.mode==='photo' && this.wetland?.group.visible) {
+      for (const hit of this.ray.intersectObject(this.wetland.group, true)) {
+        let object = hit.object;
+        while (object && object.parent !== this.wetland.group) object = object.parent;
+        if (object?.visible) {
+          resident = this.wetland.actors.find(({ model }) => model === object);
+          if (resident) break;
+        }
+      }
+    }
     if (!resident) {
-      let closest = 18;
-      for (const subject of this.residents.values()) {
+      let closest = 22;
+      const pool = this.mode==='photo' ? [...this.residents.values(), ...this.wetlandActors()] : [...this.residents.values()];
+      for (const subject of pool) {
         if (!subject.model.visible) continue;
-        const point = this.project(subject.model.position.clone().add(new THREE.Vector3(0, .43, 0)));
+        const point = this.project(this.subjectWorldPos(subject).add(new THREE.Vector3(0, .38, 0)));
         const distance = Math.hypot(event.clientX - rect.left - point.x, event.clientY - rect.top - point.y);
         if (point.visible && distance < closest) { resident = subject; closest = distance; }
       }
@@ -948,7 +1002,43 @@ export class IslandScene {
       });
     }
     for(const {model} of this.debris.values()){
-      model.position.y=Math.max(SEA_LEVEL,this.landUnder(model.position.x,model.position.z))+.075;
+      const base=Math.max(SEA_LEVEL,this.landUnder(model.position.x,model.position.z))+.085;
+      const phase=model.userData.phase??0;
+      model.position.y=base+(reduced?0:Math.sin(this.age*2.2+phase)*.018);
+      if(model.userData.ring){
+        const pulse=reduced?1:1+Math.sin(this.age*2.6+phase)*.14;
+        model.userData.ring.scale.setScalar(pulse);
+        model.userData.ring.material.opacity=reduced?.30:.24+Math.sin(this.age*2.6+phase)*.14;
+      }
+      for(const wisp of model.userData.stink??[]){
+        const cycle=((this.age*(reduced?.18:.58)+wisp.phase)%1+1)%1;
+        wisp.mesh.position.set(
+          wisp.ox+Math.sin(cycle*TAU+phase)*.045,
+          .14+cycle*.42,
+          wisp.oz+Math.cos(cycle*TAU+phase)*.04,
+        );
+        const s=.55+cycle*.75;
+        wisp.mesh.scale.set(s,s*1.2,s);
+        wisp.mesh.material.opacity=Math.sin(cycle*Math.PI)*.52;
+      }
+    }
+    if(this.clearingLitter?.length){
+      this.clearingLitter=this.clearingLitter.filter(item=>{
+        const t=clamp((current-item.start)/item.duration,0,1);
+        if(t>=1){
+          this.world.remove(item.model);
+          disposeCustom(item.model);
+          return false;
+        }
+        const easeOut=1-(1-t)**3;
+        item.model.position.y=item.startY+easeOut*1.65;
+        item.model.rotation.y+=frameSeconds*4.8;
+        const pop=t<.28?THREE.MathUtils.lerp(1,1.22,t/.28):THREE.MathUtils.lerp(1.22,.52,(t-.28)/.72);
+        item.model.scale.setScalar(item.startScale*pop);
+        const fade=t<.42?1:1-THREE.MathUtils.smoothstep(t,.42,1);
+        for(const {mat,baseOpacity} of item.materials) mat.opacity=baseOpacity*fade;
+        return true;
+      });
     }
     this.field.advance(frameSeconds);
     this.locateAnimals(current, frameSeconds * (reduced ? .65 : 1), reduced ? .36 : 1);
@@ -990,14 +1080,15 @@ export class IslandScene {
     const followed = this.subjectByKey(this.following);
     if(this.following&&!followed) this.follow(null);
     const model = followed?.model;
-    const focus = model ? model.position.clone().add(new THREE.Vector3(0,markerHeight[model.userData.animal]*(followed.guest?.16:.40),0)) : this.target;
+    const followedId = followed?.id ?? model?.userData.animal;
+    const focus = model ? this.subjectWorldPos(followed).add(new THREE.Vector3(0,(markerHeight[followedId]??.8)*(followed.guest?.34:.40),0)) : this.target;
     this.center.lerp(focus, immediate || reduced ? 1 : .25);
     const distance = 90, wobble = shaking * Math.sin(this.age * 22) * .075;
     this.camera.position.set(this.center.x + Math.sin(this.direction) * Math.cos(this.tilt) * distance + wobble, this.center.y + Math.sin(this.tilt) * distance + wobble * .5, this.center.z + Math.cos(this.direction) * Math.cos(this.tilt) * distance);
     this.camera.lookAt(this.center); this.camera.updateMatrixWorld();
     this.renderer.render(this.world, this.camera);
     if (this.mode === 'photo') this.callbacks.onFramedWildlife?.(this.framedWildlife());
-    const map=this.mode==='home'&&!this.panelOpen;
+    const map=this.mode==='home';
     const site=map&&this.restorationPoint();
     const restoration=site?this.project(site):null;
     if(restoration){
@@ -1007,7 +1098,7 @@ export class IslandScene {
     this.callbacks.onRestorationPosition?.(restoration,this.center.distanceToSquared(this.target)<.20);
     if(this.callbacks.onLitterPositions){
       this.callbacks.onLitterPositions(map?[...this.debris.values()].map(({id,style,model})=>({id,style,
-        point:this.project(model.position.clone().add(new THREE.Vector3(0,.29,0)))})):[]);
+        point:this.project(model.position.clone().add(new THREE.Vector3(0,.92,0)))})):[]);
     }
     if(this.bottle?.visible&&this.mode==='home') this.callbacks.onBottlePosition?.(this.project(this.bottle.position.clone().add(new THREE.Vector3(0,.26,0))));
     if(this.wetland?.group.visible && this.mode==='home'){
@@ -1035,10 +1126,10 @@ export class IslandScene {
     const frameX = this.photoFrame.width / this.width;
     const frameY = this.photoFrame.height / this.height;
     let closest = null, distance = Infinity;
-    for (const resident of [...this.residents.values(),...this.field.guests]) {
+    for (const resident of [...this.residents.values(),...this.field.guests,...this.wetlandActors()]) {
       if (!resident.model.visible) continue;
-      const position = resident.model.position.clone();
-      position.y += markerHeight[resident.id] * (resident.guest?.13:.39);
+      const position = this.subjectWorldPos(resident);
+      position.y += (markerHeight[resident.id]??.8) * (resident.guest?.28:.39);
       const coords = position.project(this.camera);
       const x = coords.x / frameX, y = coords.y / frameY;
       if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(coords.z) >= 1) continue;

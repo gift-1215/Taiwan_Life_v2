@@ -61,16 +61,38 @@ export const ANIMALS = [
     ['blow', '海面斜噴氣', '抹香鯨的噴氣孔偏在頭頂的左前側，浮上來時噴出的霧柱也往左前方傾斜。'],
     ['dive', '翻尾深潛', '開始深潛時，抹香鯨會抬起寬尾葉。牠會用回聲定位在深海尋找烏賊等食物。'],
   ]),
+  wildlife('spoonbill', '黑面琵鷺', 'Platalea minor', '臺灣冬候鳥', '全身雪白、臉部與湯匙狀長嘴皆為黑色。每年秋冬會飛抵臺灣西南沿海潟湖與魚塭度冬，喜歡在淺水處左右掃動長嘴覓食。', 'https://www.tjnp.gov.tw/', [
+    ['wade', '淺灘漫步'],
+    ['sweep', '擺嘴掃水覓食', '黑面琵鷺會將扁平的匙狀嘴微張伸入淺水，左右來回掃動，靠觸覺感應並夾起小魚和小蝦。', 2],
+    ['rest', '淺水歇息', '吃飽或退潮時，黑面琵鷺常在開闊淺灘靜立休息、梳理羽毛，並留意周遭動靜。', 2],
+    ['fly', '展翼降臨潟湖', '候鳥群會伸直長頸與雙腳，從高空分批盤旋滑翔，緩緩降落在平靜的淺水潟湖。', 3],
+  ]),
+  wildlife('mudskipper', '彈塗魚', 'Periophthalmus modestus', '臺灣原生潮間帶魚類', '兩眼高高凸起在頭頂，強壯的胸鰭像小手臂一樣能在泥灘上撐著跳躍前進，是臺灣紅樹林與泥灘地常見的兩棲魚類。', 'https://www.tjnp.gov.tw/', [
+    ['hop', '泥灘撐跳'],
+    ['rest', '泥面曬太陽', '退潮後彈塗魚會停在濕潤的泥灘上，靠皮膚與鰓室保水呼吸，凸出的雙眼隨時觀察四周。', 2],
+    ['display', '豎起背鰭', '宣示領域或遇到鄰居時，彈塗魚會撐起身子並豎起背鰭展示。', 3],
+  ]),
+  wildlife('fiddlercrab', '招潮蟹', 'Uca arcuata', '臺灣原生潮間帶蟹類', '雄蟹擁有一隻極為醒目的巨大螯足，會站在泥灘洞口旁有節奏地揮舞，像是招喚潮水一般，也是求偶與宣示領域的信號。', 'https://www.tjnp.gov.tw/', [
+    ['scuttle', '泥灘橫行'],
+    ['wave', '揮舞大螯', '雄性招潮蟹會在泥灘上高舉並節奏性地揮動大螯，吸引雌蟹並提醒鄰居保持距離。', 2],
+    ['rest', '洞口警戒', '一有風吹草動，招潮蟹會停下腳步並豎起細長的眼柄觀察，隨時準備橫行退回泥洞。', 2],
+  ]),
 ];
 
+export const LAGOON_ANIMALS = new Set(['spoonbill', 'mudskipper', 'fiddlercrab']);
+
 export const LITTER = [
+  { id: 'cigarette', name: '菸蒂', weight: 3 },
   { id: 'striped', name: '紅白塑膠袋', weight: 3 },
-  { id: 'clear', name: '透明塑膠袋', weight: 2 },
-  { id: 'bottle', name: '寶特瓶', weight: 2 },
+  { id: 'bottle', name: '寶特瓶', weight: 3 },
   { id: 'cup', name: '手搖飲杯', weight: 2 },
-  { id: 'can', name: '鋁罐', weight: 1 },
-  { id: 'wrapper', name: '零食包裝', weight: 1 },
+  { id: 'mask', name: '拋棄式口罩', weight: 2 },
+  { id: 'clear', name: '透明塑膠袋', weight: 2 },
+  { id: 'can', name: '鋁罐', weight: 2 },
+  { id: 'wrapper', name: '零食包裝', weight: 2 },
   { id: 'foam', name: '保麗龍碎塊', weight: 1 },
+  { id: 'net', name: '廢棄漁網', weight: 1 },
+  { id: 'slipper', name: '藍白拖鞋', weight: 1 },
 ];
 
 export const getLitter = style => LITTER.find(item => item.id === style) ?? LITTER[1];
@@ -111,4 +133,4 @@ export const SPOONBILL_LAGOON = area('spoonbill-lagoon', '黑面琵鷺潟湖', n
 export const getAnimal = id => ANIMALS.find(animal => animal.id === id);
 export const getPlant = id => PLANTS.find(plant => plant.id === id);
 export const getHabitat = id => id === SPOONBILL_LAGOON.id ? SPOONBILL_LAGOON : HABITATS.find(habitat => habitat.id === id);
-export const getAnimalHabitat = id => HABITATS.find(habitat => habitat.animal === id);
+export const getAnimalHabitat = id => LAGOON_ANIMALS.has(id) ? SPOONBILL_LAGOON : HABITATS.find(habitat => habitat.animal === id);
