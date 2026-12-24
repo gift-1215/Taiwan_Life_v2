@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { attachBodyColliders } from './collision.js';
+import { createGlbAnimal } from './glb-animals.js';
 import { batchSculpture, oval, randomFrom, twig } from './models.js';
 
 const { lerp } = THREE.MathUtils;
@@ -111,7 +112,9 @@ export function fiddlerCrab(major) {
   return {model,body,arms,legs};
 }
 
-export function spoonbillModel() {
+export function spoonbillModel(index = 0) {
+  const glb = createGlbAnimal('spoonbill', index);
+  if (glb) return { model: glb, isGlb: true, neckSurface: () => {} };
   const model=new THREE.Group(), body=joint(model,0,.71,0), head=joint(body,0,.44,.42);
   oval(body,ivory,[0,.031,-.095],[.237,.223,.415]);
   oval(body,shade,[0,-.095,-.176],[.198,.127,.331]);

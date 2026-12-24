@@ -255,6 +255,19 @@ export class IslandScene {
       disposeCustom(model);
       this.debris.delete(id);
     }
+    // If terrain or landmarks changed, relocate any existing litter that became hidden behind mountains.
+    if(force){
+      for(const litter of this.state.litter){
+        const entry=this.debris.get(litter.id);
+        if(!entry) continue;
+        const {x,z}=entry.model.position;
+        const y=this.surface.target(x,z);
+        if(this.isLitterVisible(x,y,z,true)) continue;
+        const area=this.scenery.get(litter.habitat)?.terrain;
+        const next=area && this.litterSite(area,litter.angle,litter.id);
+        if(next) entry.model.position.copy(next);
+      }
+    }
     for(const litter of this.state.litter){
       if(this.debris.has(litter.id)) continue;
       const area=this.scenery.get(litter.habitat)?.terrain;
@@ -300,26 +313,46 @@ export class IslandScene {
     return screen;
   }
 
-  litterSite(area,angle) {
-    const existing=[...this.debris.values()];
+  isLitterVisible(x,y,z,checkObstacles = true) {
+    // Raymarch along the fixed orthographic home-camera view vector toward the camera.
+    const vx=Math.sin(HOME_YAW)*Math.cos(HOME_TILT);
+    const vy=Math.sin(HOME_TILT);
+    const vz=Math.cos(HOME_YAW)*Math.cos(HOME_TILT);
+    const margin=checkObstacles?.48:.18;
+    for(let d=.55;d<=34;d+=.65){
+      const rx=x+vx*d, ry=y+.20+vy*d, rz=z+vz*d;
+      if(this.surface.target(rx,rz)>ry-margin) return false;
+      if(checkObstacles && d<=4.2 && this.obstacles.some(blocker=>
+        ((rx-blocker.x)/(blocker.rx+.32))**2+((rz-blocker.z)/(blocker.rz+.32))**2<1)) return false;
+    }
+    return true;
+  }
+
+  litterSite(area,angle,ignoreId = null) {
+    const existing=[...this.debris.values()].filter(item=>item.id!==ignoreId);
     const step=angle/TAU*area.polygon.length;
-    for(const minGap of [4.6, 2.8, 1.8]){
-      let best=null, score=-Infinity;
-      for(let i=0;i<110;i++){
-        const t=(step+i*.618034)%area.polygon.length, index=Math.floor(t);
-        const a=area.polygon[index],b=area.polygon[(index+1)%area.polygon.length];
-        const reach=.42+(i%5)*.118;
-        const x=area.x+THREE.MathUtils.lerp(a[0],b[0],t-index)*reach;
-        const z=area.z+THREE.MathUtils.lerp(a[1],b[1],t-index)*reach;
-        const y=this.surface.target(x,z);
-        if(y<SEA_LEVEL+.15||this.obstacles.some(blocker=>
-          ((x-blocker.x)/(blocker.rx+.42))**2+((z-blocker.z)/(blocker.rz+.42))**2<1)) continue;
-        if(existing.some(({model})=>Math.hypot(x-model.position.x,z-model.position.z)<minGap)) continue;
-        const minDist=existing.length?Math.min(...existing.map(({model})=>Math.hypot(x-model.position.x,z-model.position.z))):8;
-        const quality=Math.min(minDist,8)*.55-Math.abs(y-.6)*.35-i*.003;
-        if(quality>score){ best=new THREE.Vector3(x,y+.085,z); score=quality; }
+    const camX=Math.sin(HOME_YAW), camZ=Math.cos(HOME_YAW);
+    for(const checkObstacles of [true, false]){
+      for(const minGap of [4.6, 2.8, 1.8]){
+        let best=null, score=-Infinity;
+        for(let i=0;i<180;i++){
+          const t=(step+i*.618034)%area.polygon.length, index=Math.floor(t);
+          const a=area.polygon[index],b=area.polygon[(index+1)%area.polygon.length];
+          const reach=.26+(i%6)*.135;
+          const x=area.x+THREE.MathUtils.lerp(a[0],b[0],t-index)*reach;
+          const z=area.z+THREE.MathUtils.lerp(a[1],b[1],t-index)*reach;
+          const y=this.surface.target(x,z);
+          if(y<SEA_LEVEL+.15||this.obstacles.some(blocker=>
+            ((x-blocker.x)/(blocker.rx+.45))**2+((z-blocker.z)/(blocker.rz+.45))**2<1)) continue;
+          if(existing.some(({model})=>Math.hypot(x-model.position.x,z-model.position.z)<minGap)) continue;
+          if(!this.isLitterVisible(x,y,z,checkObstacles)) continue;
+          const frontDrop=y-this.surface.target(x+camX*.9,z+camZ*.9);
+          const minDist=existing.length?Math.min(...existing.map(({model})=>Math.hypot(x-model.position.x,z-model.position.z))):8;
+          const quality=Math.min(minDist,8)*.55+clamp(frontDrop,-.5,1.2)*.9-i*.002;
+          if(quality>score){ best=new THREE.Vector3(x,y+.085,z); score=quality; }
+        }
+        if(best) return best;
       }
-      if(best) return best;
     }
     return null;
   }

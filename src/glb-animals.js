@@ -14,7 +14,7 @@ import { attachBodyColliders } from './collision.js';
 
 export const ANIMAL_IDS = [
   'muntjac', 'magpie', 'salmon', 'frog', 'hare',
-  'pangolin', 'civet', 'leopardcat', 'bear', 'turtle', 'whale',
+  'pangolin', 'civet', 'leopardcat', 'bear', 'turtle', 'whale', 'spoonbill',
 ];
 
 const MODEL_SCALES = {
@@ -29,6 +29,7 @@ const MODEL_SCALES = {
   bear: 1.24,
   turtle: 1.45,
   whale: 4.85,
+  spoonbill: 1.04,
 };
 
 const Y_OFFSETS = {
@@ -46,6 +47,7 @@ const REST_HEIGHTS = {
   pangolin: 0.05,
   magpie: 0.0, // feet grip the perch; sinking the whole bird pushed the toes through the branch
   frog: 0.03,
+  spoonbill: 0.0,
 };
 
 const cache = new Map();
@@ -265,6 +267,25 @@ export function poseGlbAnimal(
   const step = distance * (gait ? (2 * Math.PI) / gait.stride : 8.5);
   const stroll = Boolean(gait || ['walk', 'trot', 'stalk', 'chase', 'skitter', 'hop', 'burrow-walk'].includes(behavior));
   const breathe = Math.sin(elapsed * 2.3 + (rig.seedOffset ?? 0)) * 0.018;
+
+  if (id === 'spoonbill') {
+    poseGlbSpoonbill(model, {
+      behavior: behavior === 'watch' ? 'alert' : behavior,
+      time: elapsed,
+      age: elapsed,
+      flight: behavior === 'fly' ? flightWeight : 0,
+      glide: 0,
+      walkSpeed: behavior === 'wade' ? 0.45 : 0,
+      alert,
+      gulp: 0,
+      env: 1,
+      calm: pace < 0.7,
+      restLeg: 1,
+      sleepSide: 1,
+      phase: rig.seedOffset ?? 0,
+    });
+    return;
+  }
 
   // ===========================================================================
   // 1. SALMON (櫻花鉤吻鮭) — Fluid model-space S-wave tail undulation + darting
@@ -682,4 +703,323 @@ export function poseGlbAnimal(
     const flash = behavior === 'trot' || behavior === 'flee' ? 0.95 : alert > 0.4 ? 0.55 * alert : 0;
     rotBoneModel(bones, 'tail', flash, Math.sin(elapsed * 3.8) * 0.12, 0);
   }
+}
+
+/**
+ * High-detail skeletal animation driver for the Black-faced Spoonbill (黑面琵鷺).
+ * Supports authentic field-observed wetland behaviors:
+ *  - fly:     outstretched neck (spoonbill diagnostic vs retracted heron neck), steady wingbeats & glide, trailing legs
+ *  - sweep:   leaning forward, spatulate bill dipped in shallow water sweeping side-to-side + upward fish gulp
+ *  - wade:    high-stepping shallow-water walk scanning for prey
+ *  - one-leg: standing calmly on one leg with the other tucked neatly into belly plumage
+ *  - sleep:   head curled back and bill tucked into dorsal scapular feathers while resting on one leg
+ *  - preen:   turning head to nibble and oil wing/breast feathers
+ *  - bathe:   crouching low in shallow water, ducking head and splashing half-spread wings + tail shake
+ *  - stretch: raising both snowy wings smoothly overhead while extending neck
+ *  - alert:   upright vigilant posture scanning surroundings
+ */
+export function poseGlbSpoonbill(model, state = {}) {
+  const rig = model?.userData?.rig;
+  const bones = rig?.bones;
+  if (!bones) return;
+
+  resetAllBones(bones);
+
+  const {
+    behavior = 'wade',
+    time = 0,
+    age = 0,
+    flight = 0,
+    glide = 0,
+    walkSpeed = 0,
+    alert = 0,
+    gulp = 0,
+    env = 1,
+    calm = false,
+    restLeg = 1,
+    sleepSide = 1,
+    phase = rig.seedOffset ?? 0,
+  } = state;
+
+  const body = rig.body;
+  body.position.set(0, 0, 0);
+  body.rotation.set(0, 0, 0);
+  body.scale.set(1, 1, 1);
+
+  const breathe = Math.sin(time * 2.1 + phase) * 0.016;
+  const fw = clamp(flight, 0, 1);
+  const active = clamp(env, 0, 1) * (1 - fw);
+  const pacing = calm ? 0.62 : 1.0;
+
+  let bodyY = 0;
+  let bodyPitch = 0;
+  let bodyRoll = 0;
+
+  let n1Pitch = 0.04 + breathe; let n1Yaw = 0; let n1Roll = 0;
+  let n2Pitch = -0.03; let n2Yaw = 0; let n2Roll = 0;
+  let n3Pitch = -0.02; let n3Yaw = 0; let n3Roll = 0;
+  let headPitch = 0.04; let headYaw = Math.sin(time * 0.75 + phase) * 0.16; let headRoll = 0;
+  let jawPitch = 0;
+  let tailPitch = Math.sin(time * 1.6 + phase) * 0.03;
+  let tailYaw = 0;
+
+  let spread = 0;
+  let wingLPitch = 0; let wingLRoll = 0;
+  let wingRPitch = 0; let wingRRoll = 0;
+
+  let legUL = 0; let legLL = 0; let footL = 0;
+  let legUR = 0; let legLR = 0; let footR = 0;
+
+  // --- 1. Standing / Wetland behaviors (weighted by active envelope) ---
+  if (active > 0.001) {
+    if (behavior === 'sweep') {
+      const sweepWave = Math.sin(time * 3.15 * pacing + phase);
+      const gulpMask = clamp(gulp, 0, 1);
+      const dip = active * (1 - gulpMask);
+      bodyPitch += 0.22 * dip - 0.06 * gulpMask * active;
+      bodyY += -0.028 * dip;
+
+      // Dip neck down and sweep spatulate bill smoothly left-right through shallow water
+      n1Pitch += 0.50 * dip - 0.18 * gulpMask * active;
+      n2Pitch += 0.36 * dip - 0.14 * gulpMask * active;
+      n3Pitch += 0.18 * dip - 0.10 * gulpMask * active;
+      headPitch += 0.14 * dip - 0.42 * gulpMask * active;
+
+      n1Yaw += sweepWave * 0.26 * dip;
+      n2Yaw += sweepWave * 0.32 * dip;
+      n3Yaw += sweepWave * 0.26 * dip;
+      headYaw = headYaw * (1 - dip) + sweepWave * 0.24 * dip;
+      headRoll += -sweepWave * 0.10 * dip;
+
+      // Slightly parted mandibles to sense prey; open/close rapidly when tossing fish back
+      jawPitch += (0.12 + 0.04 * Math.abs(sweepWave)) * dip + (0.24 * Math.abs(Math.sin(time * 16))) * gulpMask * active;
+      tailPitch += -0.10 * dip;
+    } else if (behavior === 'one-leg') {
+      const tuck = active;
+      bodyRoll += -restLeg * 0.045 * tuck;
+      bodyY += 0.006 * Math.sin(time * 1.5 + phase) * tuck;
+      const scan = Math.tanh(Math.sin(time * 0.65 + phase) * 2.0) * 0.28;
+      n1Pitch += -0.06 * tuck;
+      n2Pitch += 0.10 * tuck;
+      n3Pitch += 0.04 * tuck;
+      headPitch += 0.06 * tuck;
+      headYaw = scan * tuck;
+
+      if (restLeg > 0) {
+        legUL += -0.82 * tuck;
+        legLL += 1.56 * tuck;
+        footL += 0.42 * tuck;
+      } else {
+        legUR += -0.82 * tuck;
+        legLR += 1.56 * tuck;
+        footR += 0.42 * tuck;
+      }
+    } else if (behavior === 'sleep') {
+      const tuck = active;
+      const s = sleepSide >= 0 ? 1 : -1;
+      bodyPitch += 0.04 * tuck;
+      bodyRoll += -restLeg * 0.04 * tuck;
+      bodyY += -0.015 * tuck + Math.sin(time * 1.2 + phase) * 0.008 * tuck;
+
+      // Curl neck back and nestle the black spoonbill into the white dorsal plumage
+      n1Pitch += -0.12 * tuck;
+      n1Yaw += s * 0.62 * tuck;
+      n1Roll += -s * 0.12 * tuck;
+      n2Pitch += 0.24 * tuck;
+      n2Yaw += s * 0.82 * tuck;
+      n3Pitch += 0.44 * tuck;
+      n3Yaw += s * 0.66 * tuck;
+      headPitch = 0.36 * tuck;
+      headYaw = s * 0.32 * tuck;
+      headRoll = s * 0.18 * tuck;
+
+      // Classic roosting posture: also tuck one leg up
+      if (restLeg > 0) {
+        legUL += -0.80 * tuck;
+        legLL += 1.52 * tuck;
+        footL += 0.40 * tuck;
+      } else {
+        legUR += -0.80 * tuck;
+        legLR += 1.52 * tuck;
+        footR += 0.40 * tuck;
+      }
+    } else if (behavior === 'preen') {
+      const p = active;
+      const s = sleepSide >= 0 ? 1 : -1;
+      const nibble = Math.sin(time * 7.8 * pacing + phase);
+      const shift = Math.sin(time * 1.45 + phase);
+      bodyRoll += s * 0.05 * p;
+
+      n1Pitch += (0.28 + shift * 0.08) * p;
+      n1Yaw += s * (0.42 + shift * 0.12) * p;
+      n2Pitch += (0.44 + nibble * 0.06) * p;
+      n2Yaw += s * 0.48 * p;
+      n3Pitch += (0.34 + nibble * 0.08) * p;
+      n3Yaw += s * 0.34 * p;
+      headPitch = (0.26 + nibble * 0.12) * p;
+      headYaw = s * (0.24 + nibble * 0.10) * p;
+      jawPitch += (0.08 + Math.max(0, nibble) * 0.10) * p;
+
+      // Lightly ruffle the wing being preened
+      spread = Math.max(spread, 0.14 * p);
+      if (s > 0) wingLRoll += (0.14 + Math.max(0, nibble) * 0.08) * p;
+      else wingRRoll += -(0.14 + Math.max(0, nibble) * 0.08) * p;
+      tailYaw += -s * 0.12 * p;
+    } else if (behavior === 'bathe') {
+      const b = active;
+      const splash = Math.sin(time * 15.5 * pacing + phase);
+      const duck = Math.sin(time * 2.5 * pacing + phase);
+      const duckDown = Math.max(0, duck);
+      const tossUp = Math.max(0, -duck);
+
+      // Crouch low into the shallow water
+      bodyY += -0.15 * b;
+      bodyPitch += (0.16 * duckDown - 0.10 * tossUp) * b;
+      bodyRoll += splash * 0.055 * b;
+      legUL += -0.44 * b; legLL += 0.78 * b; footL += -0.34 * b;
+      legUR += -0.44 * b; legLR += 0.78 * b; footR += -0.34 * b;
+
+      // Dip bill & head into water then shake droplets over back
+      n1Pitch += (0.42 * duckDown - 0.18 * tossUp) * b;
+      n2Pitch += (0.35 * duckDown - 0.14 * tossUp) * b;
+      n3Pitch += (0.22 * duckDown - 0.10 * tossUp) * b;
+      headPitch = (0.28 * duckDown - 0.24 * tossUp) * b;
+      headYaw = Math.sin(time * 11.0 + phase) * 0.22 * tossUp * b;
+
+      // Half-spread splashing wings + rapid tail shake
+      spread = Math.max(spread, 0.56 * b);
+      wingLRoll += (0.22 + splash * 0.34) * b;
+      wingRRoll += -(0.22 - splash * 0.34) * b;
+      wingLPitch += 0.14 * b;
+      wingRPitch += 0.14 * b;
+      tailYaw += Math.sin(time * 18.0 + phase) * 0.28 * b;
+      tailPitch += -0.14 * b;
+    } else if (behavior === 'stretch') {
+      const st = active;
+      const reach = Math.sin(clamp(env, 0, 1) * Math.PI * 0.5);
+      bodyPitch += -0.06 * st;
+      bodyY += 0.02 * st;
+      n1Pitch += 0.14 * st;
+      n2Pitch += -0.08 * st;
+      n3Pitch += -0.10 * st;
+      headPitch = -0.12 * st;
+      headYaw = Math.sin(time * 0.9 + phase) * 0.10 * st;
+
+      // Graceful double-wing overhead stretch
+      spread = Math.max(spread, 0.86 * reach * st);
+      wingLRoll += (0.58 + Math.sin(time * 2.2) * 0.06) * reach * st;
+      wingRRoll += -(0.58 + Math.sin(time * 2.2) * 0.06) * reach * st;
+      wingLPitch += -0.12 * reach * st;
+      wingRPitch += -0.12 * reach * st;
+      tailPitch += -0.18 * st;
+    } else if (behavior === 'wade') {
+      // Scanning shallow water while walking
+      n1Pitch += 0.16 * active;
+      n2Pitch += 0.12 * active;
+      n3Pitch += 0.06 * active;
+      headPitch += 0.14 * active;
+      headYaw = Math.sin(time * 1.15 + phase) * 0.24 * active;
+    }
+
+    // Wading leg stride whenever moving horizontally in water (wade or sweep)
+    const stepAmp = clamp(walkSpeed * 2.3, 0, 1) * (1 - fw);
+    if (stepAmp > 0.01 && behavior !== 'one-leg' && behavior !== 'sleep' && behavior !== 'bathe') {
+      const stride = time * 2.85 * pacing + phase;
+      const sL = Math.sin(stride);
+      const cL = Math.cos(stride);
+      const sR = Math.sin(stride + Math.PI);
+      const cR = Math.cos(stride + Math.PI);
+      const liftL = Math.max(0, cL) * stepAmp;
+      const liftR = Math.max(0, cR) * stepAmp;
+
+      bodyY += Math.abs(sL) * 0.016 * stepAmp;
+      bodyRoll += sL * 0.026 * stepAmp;
+
+      legUL += -sL * 0.30 * stepAmp;
+      legLL += liftL * 0.56;
+      footL += sL * 0.16 * stepAmp - liftL * 0.32;
+
+      legUR += -sR * 0.30 * stepAmp;
+      legLR += liftR * 0.56;
+      footR += sR * 0.16 * stepAmp - liftR * 0.32;
+    }
+  }
+
+  // --- 2. Alert / Startle override (tall upright neck + vigilant scanning) ---
+  const al = clamp(alert, 0, 1) * (1 - fw);
+  if (al > 0.01) {
+    n1Pitch = THREE.MathUtils.lerp(n1Pitch, -0.16, al);
+    n2Pitch = THREE.MathUtils.lerp(n2Pitch, -0.12, al);
+    n3Pitch = THREE.MathUtils.lerp(n3Pitch, -0.06, al);
+    headPitch = THREE.MathUtils.lerp(headPitch, -0.08, al);
+    headYaw = THREE.MathUtils.lerp(headYaw, Math.sin(time * 4.2 + phase) * 0.42, al);
+    spread = Math.max(spread, 0.16 * al);
+    wingLRoll += 0.14 * al;
+    wingRRoll -= 0.14 * al;
+  }
+
+  // --- 3. Flight override (outstretched neck, steady broad wingbeats + glide, trailing legs) ---
+  if (fw > 0.001) {
+    const flapFreq = calm ? 7.2 : 10.6;
+    const flapPhase = age * flapFreq - phase;
+    const flap = Math.sin(flapPhase) * (1 - clamp(glide, 0, 0.9));
+
+    bodyY = THREE.MathUtils.lerp(bodyY, -Math.sin(flapPhase - 0.55) * 0.06 * (1 - glide * 0.7), fw);
+    bodyPitch = THREE.MathUtils.lerp(bodyPitch, 0.08 - glide * 0.04, fw);
+    bodyRoll = THREE.MathUtils.lerp(bodyRoll, Math.sin(age * 1.9 + phase) * 0.04, fw);
+
+    // Spoonbills fly with their neck & spatulate bill extended straight forward!
+    n1Pitch = THREE.MathUtils.lerp(n1Pitch, 0.54, fw);
+    n2Pitch = THREE.MathUtils.lerp(n2Pitch, 0.24, fw);
+    n3Pitch = THREE.MathUtils.lerp(n3Pitch, -0.22, fw);
+    headPitch = THREE.MathUtils.lerp(headPitch, -0.44, fw);
+    n1Yaw *= (1 - fw);
+    n2Yaw *= (1 - fw);
+    n3Yaw *= (1 - fw);
+    headYaw *= (1 - fw);
+    jawPitch *= (1 - fw);
+
+    spread = THREE.MathUtils.lerp(spread, 1.0, fw);
+    const flightRoll = 0.08 + flap * 0.62;
+    const flightPitch = Math.cos(flapPhase) * 0.14 * (1 - glide);
+    wingLRoll = THREE.MathUtils.lerp(wingLRoll, flightRoll, fw);
+    wingRRoll = THREE.MathUtils.lerp(wingRRoll, -flightRoll, fw);
+    wingLPitch = THREE.MathUtils.lerp(wingLPitch, flightPitch, fw);
+    wingRPitch = THREE.MathUtils.lerp(wingRPitch, flightPitch, fw);
+
+    // Long black legs trail straight behind the tail in flight
+    legUL = THREE.MathUtils.lerp(legUL, 1.32, fw);
+    legLL = THREE.MathUtils.lerp(legLL, 0.14, fw);
+    footL = THREE.MathUtils.lerp(footL, 0.34, fw);
+    legUR = THREE.MathUtils.lerp(legUR, 1.32, fw);
+    legLR = THREE.MathUtils.lerp(legLR, 0.14, fw);
+    footR = THREE.MathUtils.lerp(footR, 0.34, fw);
+    tailPitch = THREE.MathUtils.lerp(tailPitch, -0.06 + flap * 0.05, fw);
+  }
+
+  // Apply transforms
+  body.position.y = bodyY;
+  body.rotation.x = bodyPitch;
+  body.rotation.z = bodyRoll;
+
+  for (const { mesh, index } of rig.spreadMorphs ?? []) {
+    mesh.morphTargetInfluences[index] = clamp(spread, 0, 1);
+  }
+
+  rotBoneModel(bones, 'neck_1', n1Pitch, n1Yaw, n1Roll);
+  rotBoneModel(bones, 'neck_2', n2Pitch, n2Yaw, n2Roll);
+  rotBoneModel(bones, 'neck_3', n3Pitch, n3Yaw, n3Roll);
+  rotBoneModel(bones, 'head', headPitch, headYaw, headRoll);
+  rotBoneModel(bones, 'jaw', jawPitch, 0, 0);
+  rotBoneModel(bones, 'tail', tailPitch, tailYaw, 0);
+
+  rotBoneModel(bones, 'wing_l', wingLPitch, 0, wingLRoll);
+  rotBoneModel(bones, 'wing_r', wingRPitch, 0, wingRRoll);
+
+  rotBoneModel(bones, 'leg_upper_l', legUL, 0, 0);
+  rotBoneModel(bones, 'leg_lower_l', legLL, 0, 0);
+  rotBoneModel(bones, 'foot_l', footL, 0, 0);
+  rotBoneModel(bones, 'leg_upper_r', legUR, 0, 0);
+  rotBoneModel(bones, 'leg_lower_r', legLR, 0, 0);
+  rotBoneModel(bones, 'foot_r', footR, 0, 0);
 }

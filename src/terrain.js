@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { batchSculpture, oval, plantModel, randomFrom, stone, twig } from './models.js';
+import { batchSculpture, illustratedMaterial, oval, plantModel, randomFrom, stone, twig } from './models.js';
 import { solidGroup, solidMesh } from './collision.js';
-import { HABITAT_SCALE, ISLAND_BOUNDS, SEA_LEVEL, SHORE_REACH, boundaryDistance, creekPool, featurePoint, highSpring, poolDistance, primaryPool, valueNoise } from './landscape.js';
+import { HABITAT_SCALE, ISLAND_BOUNDS, SEA_LEVEL, SHORE_REACH, boundaryDistance, creekPool, featurePoint, groundTint, highSpring, poolDistance, primaryPool, valueNoise } from './landscape.js';
 import { SALMON_REACH, WATERFALL, riverAt } from './river-course.js';
 
 const tau = Math.PI * 2;
@@ -26,57 +26,104 @@ function creekSetback(area,x,z,margin){
   return !!reach&&Math.abs(area.x+x-reach.x)<reach.width*1.21+margin;
 }
 
-function grasses(group, area, height, random, count) {
+// Ground plants, drawn the way the terrain is drawn: every leaf starts from the exact colour of the
+// ground under it and only gets lighter toward the tip, so tufts read as soft texture rather than dark
+// stubble. They grow in clusters where real plants gather (tree bases, rocks, banks, habitat edges) and
+// leave open ground clean. Forest-edge habitats get broad arching leaves (like the palm grass of
+// Taiwan's low-hill forest margins) and low fern rosettes under trees; open grassland, ridges, the
+// valley and the dunes keep narrow grass blades, with silvergrass plumes on the grassland and ridge.
+const BROAD_LEAVES = new Set(['meadow','canopy','fruit','mountain','stream','pond']);
+const sunlit = new THREE.Color('#f2f5b4'), fern = new THREE.Color('#9fd36a');
+function grasses(group, area, height, random, count, obstacles = []) {
   if (!count) return;
   const vertices=[], colors=[], indices=[], roots=[];
-  const palette=grassColors[area.style].map(hex=>new THREE.Color(hex));
   const pool=primaryPool(area), creek=creekPool(area), second=area.stage>=3?featurePoint(area,3):null;
   const silvergrass=area.style==='grass'||area.style==='ridge';
+  const broad=BROAD_LEAVES.has(area.style);
   const width=area.style==='grass'?1.52:area.style==='ridge'?.92:1;
   const seedHead=new THREE.Color('#e9ce9e');
+  const ground=new THREE.Color(), leaf=new THREE.Color();
+  const plants=obstacles.filter(({kind})=>['tree','shrub','stone','root'].includes(kind));
+  const water=(x,z)=>Math.min(pool?poolDistance(area,pool,x,z):9,creek?poolDistance(area,creek,x,z):9,
+    second?.length>2?poolDistance(area,second,x,z):9);
+  // One leaf: a strip along an arching spine, root colour = ground, tip lighter.
+  const blade=(px,pz,base,angle,length,maxWidth,rise,droop,tipLight)=>{
+    const s=Math.sin(angle),c=Math.cos(angle), steps=[[0,.55],[.30,1],[.62,.78],[.86,.40]], index=vertices.length/3;
+    for(const [t,taper] of steps){
+      const out=length*t, up=rise*Math.sin(t*Math.PI*.62)-droop*t*t;
+      const w=maxWidth*taper, cx=px+c*out, cz=pz+s*out, cy=base+up;
+      vertices.push(cx-s*w,cy,cz+c*w,cx+s*w,cy,cz-c*w);
+      // Darker at the root (where it meets the soil), lighter toward the tip, and one half of the
+      // leaf a shade darker than the other, like the fold along a pleated leaf.
+      leaf.copy(ground).multiplyScalar(.80+.20*Math.min(1,t/.45)).lerp(sunlit,tipLight*t*t);
+      colors.push(leaf.r*.86,leaf.g*.88,leaf.b*.86,leaf.r,leaf.g,leaf.b);
+      roots.push(px,base,pz,px,base,pz);
+    }
+    const tip=length*1.08;
+    vertices.push(px+c*tip,base+rise*Math.sin(Math.PI*.62)*.9-droop*1.15,pz+s*tip);
+    leaf.copy(ground).lerp(sunlit,tipLight);
+    colors.push(leaf.r,leaf.g,leaf.b); roots.push(px,base,pz);
+    for(let k=0;k<steps.length-1;k++){ const a=index+k*2; indices.push(a,a+1,a+2,a+1,a+3,a+2); }
+    const last=index+(steps.length-1)*2; indices.push(last,last+1,last+2);
+  };
   for(let i=0;i<count;i++){
     const x=(random()*2-1)*area.rx,z=(random()*2-1)*area.rz;
-    if(boundaryDistance(area,x,z)<1.95 || (area.style==='stream'&&creekSetback(area,x,z,.18)) ||
+    const edge=boundaryDistance(area,x,z), wet=water(x,z);
+    if(edge<1.95 || (area.style==='stream'&&creekSetback(area,x,z,.18)) ||
       (pool && poolDistance(area,pool,x,z)<1.22) || (creek && poolDistance(area,creek,x,z)<1.19)
       || (second?.length>2 && poolDistance(area,second,x,z)<1.22)) continue;
-    const bendNoise=valueNoise(x*.15,z*.13,area.seed*33)-.5;
-    const patch=valueNoise(x*.19+z*.088+2.1*bendNoise,z*.30-x*.071,area.seed*57);
+    // Where plants gather: around trees, shrubs and rocks, along water and along the habitat's rim,
+    // plus a few broad natural patches; everywhere else stays open.
+    let shelter=0, shade=0;
+    for(const o of plants){
+      const d=Math.hypot((x-o.x)/(o.rx+.25),(z-o.z)/(o.rz+.25));
+      if(d<1) { shelter=-1; break; }
+      const near=1-THREE.MathUtils.smoothstep(d,1.2,2.9);
+      shelter=Math.max(shelter,near);
+      if(o.kind==='tree') shade=Math.max(shade,1-THREE.MathUtils.smoothstep(d,1,2.2));
+    }
+    if(shelter<0) continue;
+    const bank=wet<9?1-THREE.MathUtils.smoothstep(wet,1.3,2.8):0;
+    const rim=1-THREE.MathUtils.smoothstep(edge,2.05,3.4);
+    const patch=valueNoise(x*.21+z*.07,z*.26-x*.08,area.seed*57);
+    const gather=Math.max(shelter,bank*.95,rim*.75,THREE.MathUtils.smoothstep(patch,.66,.86)*.85);
+    if(random()>gather*.92+.02) continue;
     const y=height(x,z);
     const incline=Math.abs(height(x+.3,z)-height(x-.3,z))+Math.abs(height(x,z+.3)-height(x,z-.3));
-    if(y<(area.style==='beach'?.69:SEA_LEVEL+.28) || incline>.43 || random()>smooth(patch,.19,.66)*.84+.075) continue;
-    const sides=3+Math.floor(random()*4), light=palette[Math.floor(random()*3)];
-    const vigor=.15+patch*.30;
-    for(let j=0;j<sides;j++){
-      const angle=silvergrass?.44+(random()-.5)*3.1+bendNoise:random()*tau;
-      const h=vigor*(.45+random()*.75)*width, bend=h*(.33+random()*.49);
-      const w=(.014+random()*.020)*width;
-      const px=x+(random()-.5)*.29,pz=z+(random()-.5)*.26;
-      const base=height(px,pz)-.018;
-      const s=Math.sin(angle),c=Math.cos(angle);
-      const index=vertices.length/3;
-      for(const [t, taper] of [[0,.60],[.38,1],[.72,.67]]){
-        const shift=bend*t*t;
-        const py=base+h*t*(1-.10*t);
-        vertices.push(px+c*shift-s*w*taper,py,pz+s*shift+c*w*taper,px+c*shift+s*w*taper,py,pz+s*shift-c*w*taper);
-        const shade=.72+.30*t;
-        for(let k=0;k<2;k++) colors.push(light.r*shade,light.g*shade,light.b*shade);
+    if(y<(area.style==='beach'?.69:SEA_LEVEL+.28) || incline>.43) continue;
+    groundTint(area.style,area.x+x,area.z+z,ground);
+    const vigor=.55+.45*gather;
+    if(broad){
+      const fernlike=shade>.35 && random()<.75;
+      const leaves=fernlike?6+Math.floor(random()*3):3+Math.floor(random()*3);
+      const turn=random()*tau;
+      for(let j=0;j<leaves;j++){
+        const angle=turn+j*tau/leaves+(random()-.5)*.5;
+        const length=(fernlike?.30:.24+random()*.16)*vigor*(1.15+random()*.25);
+        const base=height(x,z)-.012;
+        if(fernlike) blade(x,z,base,angle,length,length*.17,length*.42,length*.30,.30);
+        else blade(x,z,base,angle,length,length*.19,length*.95,length*.50,.42);
       }
-      vertices.push(px+c*bend,base+h*.82,pz+s*bend);
-      colors.push(light.r,light.g,light.b);
-      for(let k=0;k<7;k++) roots.push(px,base,pz);
-      for(const offset of [0,2]){
-        const k=index+offset;
-        indices.push(k,k+1,k+2,k+1,k+3,k+2);
+      if(fernlike) for(let k=vertices.length/3-leaves*9;k<vertices.length/3;k++){
+        const r=colors.length?k*3:0; colors[r]=colors[r]*.82+fern.r*.18; colors[r+1]=colors[r+1]*.82+fern.g*.18; colors[r+2]=colors[r+2]*.82+fern.b*.18;
       }
-      indices.push(index+4,index+5,index+6);
-      if(silvergrass && h> .25 && j===0 && random()<.52){
-        const tipX=px+c*bend,tipZ=pz+s*bend,top=base+h*.82;
-        for(const [a,b] of [[.78,.63],[-.63,.78]]){
-          const k=vertices.length/3, lean=h*.17;
-          vertices.push(tipX,top-.015,tipZ,tipX+c*lean*.46-a*.027,top+h*.16,tipZ+s*lean*.46-b*.027,
-            tipX+c*lean,top+h*.33,tipZ+s*lean,tipX+c*lean*.46+a*.027,top+h*.13,tipZ+s*lean*.46+b*.027);
-          for(let n=0;n<4;n++){ colors.push(seedHead.r,seedHead.g,seedHead.b); roots.push(px,base,pz); }
-          indices.push(k,k+1,k+2,k,k+2,k+3);
+    } else {
+      const bendNoise=valueNoise(x*.15,z*.13,area.seed*33)-.5;
+      const blades=3+Math.floor(random()*3);
+      for(let j=0;j<blades;j++){
+        const angle=silvergrass?.44+(random()-.5)*3.1+bendNoise:random()*tau;
+        const h=(.17+.26*gather)*(.55+random()*.6)*width;
+        const px=x+(random()-.5)*.20,pz=z+(random()-.5)*.18, base=height(px,pz)-.015;
+        blade(px,pz,base,angle,h*(.30+random()*.25),(.020+random()*.016)*width,h,h*.12,.50);
+        if(silvergrass && h>.22 && j===0 && random()<.55){
+          const s=Math.sin(angle),c=Math.cos(angle), tipX=px+c*h*.45,tipZ=pz+s*h*.45,top=base+h*.95;
+          for(const [a,b] of [[.78,.63],[-.63,.78]]){
+            const k=vertices.length/3, lean=h*.17;
+            vertices.push(tipX,top-.015,tipZ,tipX+c*lean*.46-a*.027,top+h*.16,tipZ+s*lean*.46-b*.027,
+              tipX+c*lean,top+h*.33,tipZ+s*lean,tipX+c*lean*.46+a*.027,top+h*.13,tipZ+s*lean*.46+b*.027);
+            for(let n=0;n<4;n++){ colors.push(seedHead.r,seedHead.g,seedHead.b); roots.push(px,base,pz); }
+            indices.push(k,k+1,k+2,k,k+2,k+3);
+          }
         }
       }
     }
@@ -86,8 +133,19 @@ function grasses(group, area, height, random, count) {
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geometry.setAttribute('bladeRoot',new THREE.Float32BufferAttribute(roots,3));
-  geometry.setIndex(indices); geometry.computeVertexNormals();
-  const material=new THREE.MeshStandardMaterial({ vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false,roughness:.93 });
+  geometry.setIndex(indices);
+  // Lit exactly like the ground they grow from (its slope normal), so a leaf never turns darker than
+  // the soil under it just because it faces away from the sun.
+  const normals=new Float32Array(vertices.length), slope=new THREE.Vector3();
+  for(let i=0;i<roots.length;i+=3){
+    const rx=roots[i], rz=roots[i+2];
+    slope.set(height(rx-.25,rz)-height(rx+.25,rz),.5,height(rx,rz-.25)-height(rx,rz+.25)).normalize();
+    normals[i]=slope.x; normals[i+1]=slope.y; normals[i+2]=slope.z;
+  }
+  geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3));
+  // One pass for both sides: a transparent double-sided material is otherwise drawn back faces first
+  // with flipped normals, which is what made the old blades look dark.
+  const material=illustratedMaterial({ vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true },'terrain');
   const footprints={value:Array.from({length:10},()=>new THREE.Vector3(0,0,0))};
   material.userData.footprints=footprints;
   material.onBeforeCompile=shader=>{
@@ -101,6 +159,9 @@ function grasses(group, area, height, random, count) {
           if(foot.z > 0.0) underBody = max(underBody,1.0-smoothstep(foot.z*.36,foot.z,distance(rootWorld,foot.xy)));
         }
         transformed.y = mix(transformed.y,bladeRoot.y + .015,underBody*.98);`);
+    // Both sides of a leaf keep the upward ground normal (no dark backs on double-sided leaves).
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
   };
   const mesh=new THREE.Mesh(geometry,material);
   group.userData.grass=mesh;
@@ -572,7 +633,7 @@ export function createTerrain(area, sample) {
     for(const [station,side,size] of rockBanks) creekStone(props,area,height,station,side,size);
   }
   contactShadows(container,props,height);
-  grasses(container,area,height,random,Math.round(layout.grass*1.42));
+  grasses(container,area,height,random,Math.round(layout.grass*1.42),props.userData.obstacles);
   batchSculpture(props,true,true);
   return container;
 }
@@ -617,7 +678,7 @@ export function terrainFeature(area, stage, sample) {
     const pool=featurePoint(area,3);
     if(pool.length>2) pond(group,height,area,pool,random);
     if(kind==='grass'){
-      grasses(group,area,height,random,1650);
+      grasses(group,area,height,random,1650,props.userData.obstacles);
       shelter(props,height,x-2.8,z-.8,false,1.10);
       shelter(props,height,x+2.8,z-.4,false,.95);
     } else if(kind==='ridge') {

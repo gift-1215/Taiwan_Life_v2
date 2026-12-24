@@ -218,6 +218,16 @@ const paint = {
 };
 const colors = Object.fromEntries(Object.entries(paint).map(([id, palette]) => [id,palette.map(hex => new THREE.Color(hex))]));
 const sand = new THREE.Color('#f6e0b2'), damp = new THREE.Color('#62b08c');
+// The grass-top colour the ground has at a world position (same soft patches as the terrain itself),
+// so plants growing out of it can start from exactly the ground's colour.
+export function groundTint(style, x, z, target = new THREE.Color()) {
+  const palette = colors[style] ?? colors.meadow;
+  const fold = valueNoise(x*.23+z*.062,z*.23-x*.071,301)-.5;
+  const patch = valueNoise(x*.124+z*.037+1.7*fold,z*.158-x*.044+1.6*fold,93);
+  const moss = valueNoise(x*.39+z*.24,z*.47-x*.22,64);
+  const ease = THREE.MathUtils.smoothstep;
+  return target.copy(palette[0]).lerp(palette[1],ease(patch,.30,.80)*.55).lerp(palette[2],ease(moss,.55,.88)*.38);
+}
 // Cliff faces are layered earth, read as clean horizontal strata (light, mid and a thin darker seam),
 // like a cut through soil and rock, instead of streaky noise.
 const strata = {
