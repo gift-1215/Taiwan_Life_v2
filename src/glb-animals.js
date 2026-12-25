@@ -28,7 +28,7 @@ const MODEL_SCALES = {
   civet: 1.16,
   leopardcat: 1.22,
   bear: 1.5,
-  turtle: 1.45,
+  turtle: 1.6,
   whale: 4.85,
   spoonbill: 1.04,
 };

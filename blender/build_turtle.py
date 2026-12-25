@@ -13,6 +13,7 @@ import os
 import random
 import sys
 
+import bpy  # noqa: F401
 import bmesh
 import numpy as np
 
@@ -40,21 +41,21 @@ C_CREAM = rgb("#e6d9a8")
 
 YC = -0.035          # carapace centre (y)
 Z_RIM = 0.236
-H_DOME = 0.150
+H_DOME = 0.128
 N_R, N_PHI = 14, 64
 
 
 def outline(phi):
     """carapace outline point (x, y) for polar angle phi (0 = front, increasing toward +x)"""
     c, s = math.cos(phi), math.sin(phi)
-    ly = 0.405 if c >= 0 else 0.440
-    x = 0.355 * s * (1 + 0.05 * c) * (1 - 0.22 * max(0.0, -c) ** 2)
+    ly = 0.440 if c >= 0 else 0.475
+    x = 0.375 * s * (1 + 0.07 * c) * (1 - 0.40 * max(0.0, -c) ** 2)
     y = YC + ly * c - 0.016 * math.exp(-(phi if phi < math.pi else phi - math.tau) ** 2 / 0.02)
     return x, y
 
 
 def dome(r):
-    return H_DOME * max(0.0, 1 - r ** 2.3) ** 0.52
+    return H_DOME * max(0.0, 1 - r ** 2.0) ** 0.92
 
 
 def build_shell():
@@ -139,53 +140,32 @@ def rays(dx, dy, k, strength=1.0):
 
 
 def shell_colour(P, N, U, VV, name):
+    """Plain plates with clear pale seams: five down the middle, four on each side, a ring of small ones."""
     x, y = P[..., 0], P[..., 1]
-    ax = np.abs(x)
-    r = VV
-    phi = U * math.tau
-    col = np.zeros(P.shape, np.float32) + C_SHELL
-    seam = np.zeros(x.shape, np.float32)
-    w = 0.0042
-    marg = r > 0.865
-    # marginal ring
-    seam = np.maximum(seam, 1 - sstep(w * 0.6, w, np.abs(r - 0.865) * 0.39))
-    nm = 26
+    ax, r, phi = np.abs(x), VV, U * math.tau
+    w, marg = 0.0075, r > 0.865
+    seam = 1 - sstep(w * 0.7, w * 1.1, np.abs(r - 0.865) * 0.40)
+    nm = 22
+    cell = np.floor((phi + math.pi / nm) / (math.tau / nm)).astype(int) % nm
     ph = (phi + math.pi / nm) % (math.tau / nm) - math.pi / nm
-    seam = np.maximum(seam, (1 - sstep(w * 0.6, w, np.abs(ph) * r * 0.39)) * marg)
-    # vertebral column
-    vbw = vb(y)
-    inner = (~marg)
-    in_v = (ax < vbw) & (y < V_SEAMS[0] + 0.01) & (y > V_SEAMS[-1] - 0.01)
-    seam = np.maximum(seam, (1 - sstep(w * 0.6, w, np.abs(ax - vbw))) * inner * (y < V_SEAMS[0]) * (y > V_SEAMS[-1]))
+    seam = np.maximum(seam, (1 - sstep(w * 0.7, w * 1.1, np.abs(ph) * r * 0.40)) * marg)
+    vbw, inner = vb(y), ~marg
+    in_v = (ax < vbw) & inner
+    seam = np.maximum(seam, (1 - sstep(w * 0.7, w * 1.1, np.abs(ax - vbw))) * inner)
+    row = np.zeros(x.shape, int)
     for ys in V_SEAMS:
-        seam = np.maximum(seam, (1 - sstep(w * 0.6, w, np.abs(y - ys))) * (ax < vb(np.full(y.shape, ys - 0.001, np.float32)) + 0.004) * inner)
-    # costal seams: from the vertebral corner out to the marginals, slanting back
+        row = row + (y < ys)
+        seam = np.maximum(seam, (1 - sstep(w * 0.7, w * 1.1, np.abs(y - ys))) * in_v)
+    slant = -0.075 * np.clip((ax - 0.14) / 0.20, 0, 1.4)
+    col_ = np.zeros(x.shape, int)
     for yc in C_SEAMS:
-        x0 = 0.140
-        t = np.clip((ax - x0) / 0.20, 0, 1.4)
-        yl = yc - 0.075 * t
-        seam = np.maximum(seam, (1 - sstep(w * 0.6, w, np.abs(y - yl))) * (ax > x0 - 0.004) * inner)
-    # radiating streaks inside each scute (growth centres)
-    streak = np.zeros(x.shape, np.float32)
-    for k in range(5):
-        y0, y1 = V_SEAMS[k], V_SEAMS[k + 1]
-        cy = y1 + 0.40 * (y0 - y1)
-        m = in_v & (y <= y0) & (y > y1)
-        streak = np.maximum(streak, rays(x, y - cy, k) * m)
-    bounds = [0.40] + C_SEAMS + [-0.48]
-    for j in range(4):
-        ya, yb = bounds[j], bounds[j + 1]
-        cy = yb + 0.45 * (ya - yb) - 0.03
-        for sgn in (-1, 1):
-            m = (~in_v) & inner & (y - (-0.075 * np.clip((ax - 0.14) / 0.2, 0, 1.4)) <= ya + 0.0) & (np.sign(x) == sgn)
-            m = m & (y - (-0.075 * np.clip((ax - 0.14) / 0.2, 0, 1.4)) > yb)
-            streak = np.maximum(streak, rays(x - sgn * 0.235, y - cy, 6 + j * 2 + (sgn > 0), 0.9) * m)
-    col = mix(col, C_RAY, streak * 0.38)
-    # marginals: lighter toward the edge, darker at the bottom lip
-    col = mix(col, rgb("#7a6440"), marg * sstep(0.88, 1.0, r) * 0.6)
-    col = mix(col, C_CREAM, sstep(-0.2, -0.7, N[..., 2]) * 0.0)
-    col = mix(col, C_SEAM, seam * 0.85)
-    return col
+        col_ = col_ + (y < yc + slant)
+        seam = np.maximum(seam, (1 - sstep(w * 0.7, w * 1.1, np.abs(y - yc - slant))) * (~in_v) * inner)
+    tones = np.array([rgb(c) for c in ("#6e5a30", "#7d6838", "#665229")], np.float32)
+    index = np.where(marg, cell % 2, np.where(in_v, row % 3, (col_ + (x > 0)) % 3))
+    col = tones[index]
+    col = mix(col, rgb("#93803f"), marg.astype(np.float32) * 0.45)
+    return mix(col, rgb("#d2bf84"), seam * 0.92)
 
 
 # ---------------------------------------------------------------------------- skin scales
@@ -208,8 +188,8 @@ def head_seeds():
     # one pair of elongated prefrontal scales between the eyes, frontal behind, larger plates on top
     seeds += [(-0.017, 0.610, 0.312), (0.017, 0.610, 0.312), (0.0, 0.575, 0.318),
               (-0.030, 0.545, 0.316), (0.030, 0.545, 0.316), (0.0, 0.522, 0.318)]
-    for _ in range(150):
-        y = rnd.uniform(0.46, 0.68)
+    for _ in range(210):
+        y = rnd.uniform(0.38, 0.68)
         a = rnd.uniform(0, math.tau)
         seeds.append((0.070 * math.sin(a), y, 0.255 + 0.065 * math.cos(a)))
     return seeds
@@ -221,7 +201,7 @@ HEAD_SEEDS = head_seeds()
 def body_colour(P, N, U, VV, name):
     y = P[..., 1]
     col = np.zeros(P.shape, np.float32) + C_SKIN
-    head = sstep(0.47, 0.50, y)
+    head = sstep(0.37, 0.42, y)
     edges = voronoi_edges(P, HEAD_SEEDS, 0.0042)
     col = mix(col, C_SKIN_EDGE, edges * head * sstep(-0.4, 0.2, N[..., 2]) * 0.9)
     under = sstep(-0.05, -0.45, N[..., 2])
@@ -323,7 +303,8 @@ def build():
             set_group(n_, solid("Head"))
             parts.append(n_)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "GreenSeaTurtle", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "GreenSeaTurtle", STEM,
+                                    style=dict(head=1.32, muzzle=0.9, leg=1.0, leg_thick=1.0, width=1.0, height=1.12, length=0.94, eye=1.35, tris=3600, lift=1.12, vivid=1.2))
     previews(STEM, (0, 0.04, 0.24), 1.85,
              closeups=[((0, 0.56, 0.27), 140, 15, 0.32), ((0, -0.03, 0.30), 0, 89, 1.00), ((0, 0.56, 0.28), 90, 30, 0.30)])
     return stats

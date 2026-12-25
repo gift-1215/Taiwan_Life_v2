@@ -6,6 +6,7 @@ import { animalModel, batchSculpture, oval, poseAnimal, randomFrom, stone, twig 
 import { approachMagpie, bodyRoom, directVisit, roamingPose, squabble } from './roaming.js';
 import { attachBodyColliders, readBody, rememberPose, restorePose } from './collision.js';
 import { goAround, prepareSalmon, salmonMotion } from './river.js';
+import { paintHatchling } from './glb-animals.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI * 2;
@@ -715,7 +716,7 @@ export class IslandWildlife {
     const {known,place,shells}=nest, t=this.age-nest.at;
     if(!nest.guests.length){
       for(let i=0;i<6;i++){
-        const model=animalModel('turtle',i);
+        const model=paintHatchling(animalModel('turtle',i));
         model.scale.setScalar(.30+i*.018);
         model.visible=false;
         this.scene.subjects.add(model);
