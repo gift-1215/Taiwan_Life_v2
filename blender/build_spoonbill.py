@@ -31,6 +31,8 @@ import sys
 import bpy
 import bmesh
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toon import stylize_bird  # noqa: E402
 from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -415,7 +417,8 @@ def feather(name, root, dirv, across, normal, length, width, mat, uv_span=None,
             taper=0.0, under=None):
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
-    cols = (-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0)
+    cols = (-1.0, 0.0, 1.0)          # few, large facets
+    n_len = min(n_len, 6)
     grid, vs = [], []
     for i in range(n_len + 1):
         x = i / n_len
@@ -458,6 +461,7 @@ def feather(name, root, dirv, across, normal, length, width, mat, uv_span=None,
 def panel(name, pos_fn, a_rng, b_fn, nrm_hint, mat, na=14, nb=7, thick=0.0045, under=None):
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
+    na, nb = min(na, 7), min(nb, 3)
     a0, a1 = a_rng
     grid = []
     for i in range(na + 1):
@@ -1050,6 +1054,7 @@ def clear_pose(rig):
 
 
 def build_spoonbill(review=True):
+    global BONES
     reset_scene()
     scene = bpy.context.scene
     S_tmp = catmull(BODY_CTRL, 4)
@@ -1092,6 +1097,7 @@ def build_spoonbill(review=True):
     for s in (-1, 1):
         parts += build_leg(s, mats)
 
+    BONES = stylize_bird(parts, BONES, {'Root': (1.22, 0.92, 1.10), 'Neck': (1.25, 0.9, 0.72), 'Head': (1.55, 1.12, 1.45), 'Jaw': (1.45, 1.10, 1.30), 'Wing': (0.84, 0.92, 1.04), 'Leg': (1.6, 1.5, 0.74), 'Foot': (1.5, 1.2, 1.0)}, tris=1300, lift=1.0, vivid=1.05, floor='#20222e', eye=1.15)
     for p in parts:
         ensure_spread_key(p)
     mesh_ob = join(parts, "BlackFacedSpoonbill")
@@ -1125,6 +1131,8 @@ def build_spoonbill(review=True):
 
     # ---- studio previews ----
     cam = studio(scene)
+    if os.environ.get("QUICK"):
+        return stats
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=3.5, depth=0.02, location=(0, 0, -0.011))
     ground = bpy.context.active_object
     ground.data.materials.append(mat_basic("Water", color="#7ab7b3", rough=0.45, spec=0.35))

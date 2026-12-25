@@ -30,7 +30,7 @@ const MODEL_SCALES = {
   bear: 1.5,
   turtle: 1.6,
   whale: 5.4,
-  spoonbill: 1.04,
+  spoonbill: 1.18,
 };
 
 const Y_OFFSETS = {
