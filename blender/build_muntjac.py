@@ -37,12 +37,12 @@ for _s, _t in ((-1, "L"), (1, "R")):
         (f"leg_B_lower_{_t}", (_s * 0.082, -0.40, 0.25), (_s * 0.078, -0.33, 0.02), f"leg_B_upper_{_t}", True),
     ]
 
-C_COAT = rgb("#9c6a42")
-C_BACK = rgb("#7e5232")
-C_BELLY = rgb("#ece4d6")
-C_LEG = rgb("#5e3d26")
-C_DARK = rgb("#1f1813")
-C_FACE = rgb("#a8774e")
+C_COAT = rgb("#d08a4e")
+C_BACK = rgb("#b06c3a")
+C_BELLY = rgb("#f6e8d2")
+C_LEG = rgb("#8a5230")
+C_DARK = rgb("#2b1c14")
+C_FACE = rgb("#dc9a5e")
 
 BODY = [  # y, z, rx, rtop, rbot -- rump higher than shoulders, low-carried head
     (-0.540, 0.612, 0.048, 0.044, 0.048),
@@ -98,7 +98,7 @@ def body_colour(P, N, U, VV, name):
     # preorbital gland slit (dark) in front of / below the eye
     side = sstep(0.3, 0.6, np.abs(N[..., 0]))
     gland = 1 - sstep(0.85, 1.05, np.sqrt(((y - 0.598) / 0.015) ** 2 + ((z - (0.737 - 0.3 * (y - 0.6))) / 0.0045) ** 2))
-    col = mix(col, C_DARK, gland * side * head)
+    col = mix(col, rgb("#8a5a38"), gland * side * head * 0.6)
     # pale lips / chin, dark nose area
     col = mix(col, rgb("#e6dccb"), head * sstep(0.635, 0.665, y) * sstep(0.712, 0.700, z) * 0.9)
     col = mix(col, rgb("#2a1d15"), sstep(0.694, 0.704, y) * sstep(0.704, 0.712, z))
@@ -140,10 +140,10 @@ def build():
             fp = pts[-1]
             for k in (-1, 1):
                 h = tube(f"MJ_Hoof{tg}{'F' if front else 'B'}{k}",
-                         [fp + V((k * 0.0075, -0.010, 0.012)), fp + V((k * 0.0080, 0.006, 0.006)),
-                          fp + V((k * 0.0060, 0.022, 0.001))],
-                         [(0.0075, 0.010, 0.008), (0.0070, 0.008, 0.007), (0.0025, 0.003, 0.002)],
-                         nseg=10, per_seg=2, up_hint=V((0, 0, 1)), subdiv=1)
+                         [fp + V((k * 0.0062, -0.006, 0.020)), fp + V((k * 0.0070, 0.004, 0.006)),
+                          fp + V((k * 0.0062, 0.013, -0.008))],
+                         [(0.0085, 0.0110, 0.0110), (0.0095, 0.0125, 0.0125), (0.0070, 0.0095, 0.0060)],
+                         nseg=8, per_seg=2, up_hint=V((0, 0, 1)), subdiv=0)
                 h.ob.data.materials.append(m_hoof)
                 set_group(h.ob, solid(names[-1]))
                 parts.append(h)
@@ -188,23 +188,18 @@ def build():
     for s in (-1, 1):
         base = V((s * 0.022, 0.505, 0.792))
         top = base + V((s * 0.007, -0.030, 0.064))
-        ped = tube(f"MJ_Ped{s}", [base - V((0, -0.004, 0.02)), base, top], [0.013, 0.011, 0.009], nseg=10, per_seg=3)
+        ped = tube(f"MJ_Ped{s}", [base - V((0, -0.004, 0.02)), base, top], [0.013, 0.011, 0.009], nseg=8, per_seg=2, subdiv=0)
         ped.ob.data.materials.append(m_ped)
         ant = tube(f"MJ_Ant{s}", [top - V((0, 0, 0.004)), top + V((s * 0.003, -0.010, 0.025)),
                                   top + V((0.0, -0.030, 0.042)), top + V((s * -0.006, -0.052, 0.046))],
-                   [0.0092, 0.0078, 0.0055, 0.0015], nseg=10, per_seg=3)
+                   [0.0098, 0.0088, 0.0064, 0.0022], nseg=8, per_seg=3, subdiv=0)
         ant.ob.data.materials.append(m_ant)
-        tine = tube(f"MJ_Tine{s}", [top + V((0, 0.0, 0.008)), top + V((s * 0.002, 0.012, 0.018))],
-                    [0.005, 0.0015], nseg=8, per_seg=2, subdiv=0)
-        tine.ob.data.materials.append(m_ant)
-        tusk = tube(f"MJ_Tusk{s}", [V((s * 0.018, 0.645, 0.708)), V((s * 0.019, 0.641, 0.690)), V((s * 0.018, 0.645, 0.676))],
-                    [0.0035, 0.0028, 0.0008], nseg=8, per_seg=2, subdiv=0)
-        tusk.ob.data.materials.append(mat_basic(f"MJ_Tusk{s}M", color="#f1ece0", rough=0.4))
-        for p in (ped, ant, tine, tusk):
+        for p in (ped, ant):
             set_group(p.ob, solid("head"))
             parts.append(p)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_Muntjac", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_Muntjac", STEM,
+                                    style=dict(head=1.85, muzzle=0.60, leg=0.68, leg_thick=1.75, width=1.44, height=1.30, length=0.76, neck=0.74, neck_thick=1.6, eye=1.0, tris=2600, join=0.30, lift=1.22, vivid=1.02))
     previews(STEM, (0, 0.05, 0.48), 2.1,
              closeups=[((0, 0.58, 0.76), 140, 10, 0.50), ((0, 0.58, 0.76), 180, 6, 0.42), ((0, 0.55, 0.80), 90, 4, 0.55)])
     return stats

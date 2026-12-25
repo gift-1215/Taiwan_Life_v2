@@ -19,7 +19,7 @@ export const ANIMAL_IDS = [
 ];
 
 const MODEL_SCALES = {
-  muntjac: 1.06,
+  muntjac: 1.36,
   magpie: 0.94,
   salmon: 0.86,
   frog: 0.62,
@@ -53,13 +53,15 @@ const REST_HEIGHTS = {
 
 // How each animal folds its legs to lie down, in radians for [front upper, front lower, hind upper, hind lower].
 // Deer tuck the knees forward and the shins back; cats and civets lay the forearms out in front.
-const LYING = {
-  muntjac: [-1.30, 2.75, -1.20, 2.55],
-  leopardcat: [1.05, -2.50, -1.15, 2.45],
-  civet: [1.05, -2.50, -1.15, 2.45],
+// The ball of a frightened pangolin: how far each part turns inward, in radians.
+export const CURL = { back: 0, chest: 1.2, head: 2.1, snout: .7, tail: [1.5, 1.5, 1.4], legs: [.9, .9], lift: .04 };
+export const LYING = {
+  muntjac: [-1.30, 2.75, -0.46, 0.60],
+  leopardcat: [1.05, -2.50, -0.50, 0.55],
+  civet: [1.05, -2.50, -0.50, 0.55],
   // Short legs in one piece, spread under a body that lies on the ground.
   pangolin: [-1.15, 0, -1.10, 0],
-  hare: [1.05, -2.50, -1.15, 2.45],
+  hare: [1.05, -2.50, -0.45, 0.80],
 };
 
 const cache = new Map();
@@ -90,7 +92,39 @@ export function preloadAnimalModels() {
 
 export function addAnimalModel(id, gltf) {
   normalizeMaterials(gltf.scene);
+  // The scene's tone mapping deepens near-blacks into whatever tint the light has: brown at noon, navy at night.
+  // A black bear stays black without it.
+  if (id === 'bear') gltf.scene.traverse(({ material }) => { for (const mat of [material].flat()) if (mat) mat.toneMapped = false; });
   cache.set(id, gltf);
+}
+
+// Newly hatched green turtles look nothing like their mother: nearly black above, white below, and edged in white.
+const HATCHLING = `
+  float pale = smoothstep(.16, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11)));
+  float edge = EDGE;
+  diffuseColor.rgb = mix(mix(vec3(.026, .030, .036), vec3(.062, .070, .080), pale), vec3(.78, .77, .70), edge);`;
+const hatchlingSkins = new Map();
+
+export function paintHatchling(model) {
+  model.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || !mesh.material.map) return;
+    const source = mesh.material;
+    if (!hatchlingSkins.has(source)) {
+      const edge = /Shell/.test(source.name) ? 'step(vRest.y, .277)' : /Flip/.test(source.name) ? 'step(vUpward, .80)' : 'step(vUpward, -.25)';
+      const skin = source.clone();
+      skin.toneMapped = false;
+      skin.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vUpward;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vUpward = normal.y;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vUpward;')
+          .replace('#include <map_fragment>', `#include <map_fragment>${HATCHLING.replace('EDGE', edge)}`);
+      };
+      skin.customProgramCacheKey = () => `hatchling ${edge}`;
+      hatchlingSkins.set(source, skin);
+    }
+    mesh.material = hatchlingSkins.get(source);
+  });
+  return model;
 }
 
 export function hasGlbAnimal(id) {
@@ -214,6 +248,12 @@ export function createGlbAnimal(id, index = 0) {
   };
 
   attachBodyColliders(root);
+  if (id === 'frog') {
+    // A calling male swells the pale skin under his chin into a round bubble.
+    const sac = new THREE.Mesh(new THREE.IcosahedronGeometry(.088, 2), new THREE.MeshStandardMaterial({ color: '#efe9b4', roughness: .42, flatShading: true }));
+    sac.position.set(0, .124, .254); sac.visible = false; sac.castShadow = false;
+    body.add(sac); root.userData.rig.sac = sac;
+  }
   return root;
 }
 
@@ -530,10 +570,14 @@ export function poseGlbAnimal(
     rotBoneModel(bones, 'leg_fr', swimming ? 0.65 * kick : -0.45 * kick - 0.25 * lunge, -0.15 * kick, 0);
 
     // Calling vocal pulse & alert look
-    const callPulse = behavior === 'call' ? Math.abs(Math.sin(elapsed * 7.5)) : 0;
+    const calling = behavior === 'call' ? 1 : 0;
+    const callPulse = calling * Math.abs(Math.sin(elapsed * 7.5));
+    rig.swell = snap ? calling : THREE.MathUtils.lerp(rig.swell ?? 0, calling, 1 - Math.exp(-6 * dt));
+    rig.sac.visible = rig.swell > .04;
+    rig.sac.scale.set(1, .86, .92).multiplyScalar(rig.swell * (.62 + .38 * callPulse));
     const headPitch = -0.14 * kick - 0.16 * callPulse - 0.14 * lunge + breathe * 1.8;
     const headYaw = Math.sin(elapsed * 1.1 + (rig.seedOffset ?? 0)) * 0.16 * (1 - kick);
-    rotBoneModel(bones, 'head', headPitch, headYaw, 0, 1 + callPulse * 0.12, 1 + callPulse * 0.14, 1);
+    rotBoneModel(bones, 'head', headPitch, headYaw, 0);
     return;
   }
 
@@ -558,13 +602,15 @@ export function poseGlbAnimal(
     rotBoneModel(bones, 'spine_mid', -0.12 * amt, 0, 0);
     rotBoneModel(bones, 'neck', 0.48 * amt, Math.sin(elapsed * 1.8) * 0.12 * amt, 0);
     rotBoneModel(bones, 'head', 0.56 * amt + Math.sin(elapsed * 4.5) * 0.06 * amt, Math.sin(elapsed * 1.8) * 0.18 * amt, 0);
-    // Forearms reach forward (-pitch), hind legs straighten down (+pitch) to balance upright
+    // Standing to look around, the forepaws hang in front of the chest and the white V stays visible.
+    // Reaching for honey, the arms go up. The hind legs straighten under the body.
+    const lift = (reach ? -0.70 : -0.06) * amt, bend = (reach ? -0.30 : 0.50) * amt;
     const swipeL = reach ? Math.sin(elapsed * 5.2) * 0.24 * amt : 0;
     const swipeR = reach ? -Math.sin(elapsed * 5.2) * 0.24 * amt : 0;
-    rotBoneModel(bones, 'leg_f_upper_l', -0.78 * amt + swipeL, 0.12 * amt, 0);
-    rotBoneModel(bones, 'leg_f_upper_r', -0.78 * amt + swipeR, -0.12 * amt, 0);
-    rotBoneModel(bones, 'leg_f_lower_l', -0.35 * amt, 0, 0);
-    rotBoneModel(bones, 'leg_f_lower_r', -0.35 * amt, 0, 0);
+    rotBoneModel(bones, 'leg_f_upper_l', lift + swipeL, 0.12 * amt, 0);
+    rotBoneModel(bones, 'leg_f_upper_r', lift + swipeR, -0.12 * amt, 0);
+    rotBoneModel(bones, 'leg_f_lower_l', bend, 0, 0);
+    rotBoneModel(bones, 'leg_f_lower_r', bend, 0, 0);
     rotBoneModel(bones, 'leg_b_upper_l', 1.05 * amt, 0, 0);
     rotBoneModel(bones, 'leg_b_upper_r', 1.05 * amt, 0, 0);
     rotBoneModel(bones, 'leg_b_lower_l', -0.10 * amt, 0, 0);
@@ -575,17 +621,19 @@ export function poseGlbAnimal(
   // --- Pangolin defensive ball-curl ---
   if (isPangolin && behavior === 'curl') {
     const arch = gesture(actionTime, 0.15, 0.92, 3.45, 4.30);
-    body.position.y = 0.04 * arch;
-    // Inward curl: chest & head tuck DOWN/IN (+pitch), tail curls UNDER/FORWARD (-pitch)
-    rotBoneModel(bones, 'chest', 0.72 * arch, 0, 0);
-    rotBoneModel(bones, 'head', 0.88 * arch, 0, 0);
-    rotBoneModel(bones, 'tail_1', -0.68 * arch, 0, 0);
-    rotBoneModel(bones, 'tail_2', -0.78 * arch, 0, 0);
-    rotBoneModel(bones, 'tail_3', -0.72 * arch, 0, 0);
-    rotBoneModel(bones, 'leg_f_l', 0.75 * arch, 0, 0);
-    rotBoneModel(bones, 'leg_f_r', 0.75 * arch, 0, 0);
-    rotBoneModel(bones, 'leg_b_l', -0.75 * arch, 0, 0);
-    rotBoneModel(bones, 'leg_b_r', -0.75 * arch, 0, 0);
+    const { back, chest, head, snout, tail, legs, lift } = CURL;
+    body.position.y = lift * arch;
+    body.rotation.x = back * arch;
+    // The chest and head tuck in, the tail comes under and round over them, and the legs disappear inside.
+    rotBoneModel(bones, 'chest', chest * arch, 0, 0);
+    const short = 1 - (1 - snout) * arch;
+    rotBoneModel(bones, 'head', head * arch, 0, 0, short, short, short);
+    for (const [i, turn] of tail.entries()) rotBoneModel(bones, `tail_${i + 1}`, -turn * arch, 0, 0);
+    const small = 1 - .62 * arch;
+    for (const side of ['l', 'r']) {
+      rotBoneModel(bones, `leg_f_${side}`, legs[0] * arch, 0, 0, small, small, small);
+      rotBoneModel(bones, `leg_b_${side}`, -legs[1] * arch, 0, 0, small, small, small);
+    }
     return;
   }
 
@@ -677,7 +725,10 @@ export function poseGlbAnimal(
   const digL = digging ? Math.sin(elapsed * 9.5) * 0.52 * pace : 0;
   const digR = digging ? Math.sin(elapsed * 9.5 + Math.PI) * 0.52 * pace : 0;
   const grooming = isHare && behavior === 'groom';
-  const groomSwing = grooming ? -0.82 + Math.sin(elapsed * 8.5) * 0.18 : 0;
+  // Washing its face: the hare sits up on its haunches and rubs both paws over a lowered head.
+  rig.sitUp = snap ? +grooming : THREE.MathUtils.lerp(rig.sitUp ?? 0, +grooming, 1 - Math.exp(-6 * dt));
+  const sitUp = rig.sitUp, groomSwing = sitUp * (-1.50 + Math.sin(elapsed * 8.5) * 0.20);
+  if (sitUp > .001) { body.rotation.x -= .74 * sitUp; body.position.y += .115 * sitUp; }
 
   // Resting fold: forelegs tuck forward-under (-pitch upper, +pitch lower); hind legs fold forward (-pitch upper, +pitch lower)
   const lying = LYING[id];
@@ -693,8 +744,8 @@ export function poseGlbAnimal(
   rotBoneModel(bones, 'leg_f_lower_l', fl.kneePitch + foldFL + stalkBend * 1.3, 0, 0);
   rotBoneModel(bones, 'leg_f_lower_r', fr.kneePitch + foldFL + stalkBend * 1.3, 0, 0);
 
-  rotBoneModel(bones, 'leg_b_upper_l', bl.hipPitch + foldB - stalkBend, 0, 0);
-  rotBoneModel(bones, 'leg_b_upper_r', br.hipPitch + foldB - stalkBend, 0, 0);
+  rotBoneModel(bones, 'leg_b_upper_l', bl.hipPitch + foldB - stalkBend - .41 * sitUp, 0, 0);
+  rotBoneModel(bones, 'leg_b_upper_r', br.hipPitch + foldB - stalkBend - .41 * sitUp, 0, 0);
   rotBoneModel(bones, 'leg_b_lower_l', bl.kneePitch + foldBL + stalkBend * 1.1, 0, 0);
   rotBoneModel(bones, 'leg_b_lower_r', br.kneePitch + foldBL + stalkBend * 1.1, 0, 0);
 
@@ -704,8 +755,8 @@ export function poseGlbAnimal(
   rotBoneModel(bones, 'leg_f_r', fr.hipPitch + plainF + digR + groomSwing, 0, 0);
   rotBoneModel(bones, 'leg_b_l', bl.hipPitch + plainB, 0, 0);
   rotBoneModel(bones, 'leg_b_r', br.hipPitch + plainB, 0, 0);
-  rotBoneModel(bones, 'leg_b_paw_l', bl.kneePitch * 0.7 - restB * 0.5, 0, 0);
-  rotBoneModel(bones, 'leg_b_paw_r', br.kneePitch * 0.7 - restB * 0.5, 0, 0);
+  rotBoneModel(bones, 'leg_b_paw_l', bl.kneePitch * 0.7 - (lying ? -.35 * rest : restB * 0.5) + .95 * sitUp, 0, 0);
+  rotBoneModel(bones, 'leg_b_paw_r', br.kneePitch * 0.7 - (lying ? -.35 * rest : restB * 0.5) + .95 * sitUp, 0, 0);
 
   // --- Neck & Head in model space (+pitch = nose DOWN, -pitch = nose UP!) ---
   let headPitch = (isBear ? .62 : isPangolin ? -.40 : lying ? .10 : 0.22) * rest + breathe + (stroll ? Math.sin(step * 0.5) * 0.045 * pace : 0);
@@ -740,7 +791,7 @@ export function poseGlbAnimal(
   } else if (digging) {
     headPitch = 0.42 + Math.sin(elapsed * 9.5) * 0.06;
   } else if (grooming) {
-    headPitch = 0.24 + Math.sin(elapsed * 8.5) * 0.08;
+    headPitch = 0.86 + Math.sin(elapsed * 8.5) * 0.09;
   }
 
   if (bones.has('neck')) {
@@ -768,7 +819,8 @@ export function poseGlbAnimal(
     const wag = Math.sin(elapsed * tFreq - i * 0.7) * tAmp * (stroll ? 1.15 : 0.7);
     const lift = isCat && isHiss ? 0.25 * alert : Math.sin(elapsed * tFreq * 0.7 - i) * 0.05;
     // A sleeping pangolin lays its tail around its side.
-    rotBoneModel(bones, bName, lift * (1 - rest * .8), wag * (1 - rest * .7) + turnTrail * (0.35 + i * 0.2) + (isPangolin ? .52 * rest : 0), 0);
+    const laid = rest * (isCat ? [0, .30, .12, -.10, -.12][i] : isCivet ? [0, .16, .05, -.10, -.10][i] : 0);
+    rotBoneModel(bones, bName, lift * (1 - rest * .8) + laid, wag * (1 - rest * .7) + turnTrail * (0.35 + i * 0.2) + (isPangolin ? .52 * rest : 0), 0);
   }
   if (isMuntjac && bones.has('tail')) {
     // Muntjac flashes its white-underside tail UP (+pitch lifts -Z tail toward +Y) when trotting or startled!
@@ -878,13 +930,13 @@ export function poseGlbSpoonbill(model, state = {}) {
       headYaw = scan * tuck;
 
       if (restLeg > 0) {
-        legUL += -0.82 * tuck;
-        legLL += 1.56 * tuck;
-        footL += 0.42 * tuck;
+        legUL += -1.32 * tuck;
+        legLL += 2.62 * tuck;
+        footL += 0.9 * tuck;
       } else {
-        legUR += -0.82 * tuck;
-        legLR += 1.56 * tuck;
-        footR += 0.42 * tuck;
+        legUR += -1.32 * tuck;
+        legLR += 2.62 * tuck;
+        footR += 0.9 * tuck;
       }
     } else if (behavior === 'sleep') {
       const tuck = active;

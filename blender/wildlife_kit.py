@@ -21,6 +21,7 @@ from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+from toon import stylize  # noqa: E402
 from common import BLENDER_DIR, PREVIEW_DIR, MODEL_DIR, pack_texture, hex_rgb  # noqa: E402,F401
 
 V = Vector
@@ -243,9 +244,10 @@ def frame_from(normal, up=V((0, 0, 1))):
 
 
 def card(name, root, dirv, across, normal, length, width, mat, under=None, profile=None,
-         curve=0.0, cup=0.0, thick=0.004, n_len=10, cols=(-1.0, -0.5, 0.0, 0.5, 1.0)):
+         curve=0.0, cup=0.0, thick=0.004, n_len=10, cols=(-1.0, -0.5, 0.0, 0.5, 1.0), pointed=False):
     """Thin shaped sheet (ears, fins, flippers, scales).  profile(x)->half-width factor (0..1).
-    curve bends toward -normal along length, cup bends edges toward +normal (cupped ear).
+    curve bends toward -normal along length, cup bends edges toward +normal (cupped ear);
+    pointed lets the cup flatten out with the width, so the tip is sharp from the side as well.
     UV: u across (0..1), v along (0..1).  under: material for the back face."""
     if profile is None:
         def profile(x):
@@ -258,7 +260,7 @@ def card(name, root, dirv, across, normal, length, width, mat, under=None, profi
         hw = 0.5 * width * profile(x)
         row = []
         for c in cols:
-            p = root + dirv * (x * length) + across * (c * hw) + normal * (-curve * length * x * x + cup * width * c * c)
+            p = root + dirv * (x * length) + across * (c * hw) + normal * (-curve * length * x * x + cup * width * c * c * (profile(x) if pointed else 1.0))
             row.append(bm.verts.new(p))
         grid.append(row)
     nc = len(cols) - 1
@@ -372,9 +374,9 @@ def eye(prefix, part_ob, inside_pt, out_dir, radius, iris_hex, pupil="round", li
     parts.append(ellipsoid(f"{prefix}_IrisB", front - n * radius * 0.10, (t1, t2, n),
                            (radius * iris_frac, radius * iris_frac, radius * 0.24), mats['iris']))
     if pupil == "vslit":
-        pr = (radius * 0.22, radius * 0.66)
+        pr = (radius * 0.34, radius * 0.66)
     elif pupil == "hslit":
-        pr = (radius * 0.62, radius * 0.26)
+        pr = (radius * 0.64, radius * 0.40)
     else:
         pr = (radius * 0.42, radius * 0.42)
     parts.append(ellipsoid(f"{prefix}_PupilB", front + n * radius * 0.02, (t1, t2, n),
@@ -475,8 +477,11 @@ def make_rig(mesh_ob, spec, name):
     return ao
 
 
-def finalize(parts, spec, mesh_name, stem):
+def finalize(parts, spec, mesh_name, stem, style=None):
+    """`style`: options for the cartoon pass in toon.py; None keeps the natural model."""
     mesh_ob = join(parts, mesh_name)
+    if style is not None:
+        spec = stylize(mesh_ob, spec, **style)
     rig = make_rig(mesh_ob, spec, f"{mesh_name}_Rig")
     me = mesh_ob.data
     me.validate(verbose=False)
@@ -562,8 +567,17 @@ def save_sheet(frames, path_png):
 
 
 def previews(stem, target, ortho, review_views=None, closeups=None, ground_z=0.0, extra=None):
-    """Standard 320px 3-tile sheet for the gallery + larger review sheets for checking."""
+    """Standard 320px 3-tile sheet for the gallery + larger review sheets for checking.
+    QUICK=1 only draws one small sheet, for trying out proportions."""
     scene = bpy.context.scene
+    if os.environ.get("QUICK"):
+        cam, g = studio(scene, ground_z)
+        scene.cycles.samples = 12
+        scene.view_settings.exposure = -0.55
+        t = V(target)
+        save_sheet([shoot(scene, cam, t, az, el, ortho * 0.72, os.path.join(PREVIEW_DIR, f"_q{i}.png"), 420)
+                    for i, (az, el) in enumerate(((142, 16), (90, 6), (180, 6)))], os.path.join(PREVIEW_DIR, f"{stem}_quick.png"))
+        return
     cam, g = studio(scene, ground_z)
     t = V(target)
     tiles = [shoot(scene, cam, t, az, el, ortho, os.path.join(PREVIEW_DIR, f"_t{i}.png"), 320)
