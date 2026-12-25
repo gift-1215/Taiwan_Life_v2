@@ -23,7 +23,7 @@ const MODEL_SCALES = {
   magpie: 1.14,
   salmon: 0.86,
   frog: 0.74,
-  hare: 1.04,
+  hare: 1.24,
   pangolin: 0.94,
   civet: 0.96,
   leopardcat: 1.22,

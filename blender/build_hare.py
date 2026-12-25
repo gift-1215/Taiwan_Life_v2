@@ -183,13 +183,16 @@ def build():
         n_e = acr.cross(up).normalized()
         if n_e.dot(facing) < 0:
             n_e = -n_e
+        k = next(i for i, b in enumerate(BONES) if b[0] == f"ear_{tg}")
+        BONES[k] = (f"ear_{tg}", tuple(hit), tuple(hit + up * 0.18), "head", False)
         e = card(f"HA_Ear_{tg}", hit - up * 0.010, up, acr, n_e, 0.185, 0.068, m_ef, under=m_eb,
-                 profile=lambda x: max(0.10, (math.sin(math.pi * min(1.0, 0.30 + 0.70 * x)) ** 0.55) * (1 - 0.18 * x)),
-                 cup=0.30, curve=0.04, thick=0.006, n_len=12)
+                 profile=lambda x: max(0.05, math.sin(math.pi * min(1.0, 0.26 + 0.74 * x)) ** 0.80),
+                 cup=0.30, curve=0.04, thick=0.006, n_len=12, pointed=True)
         set_group(e, solid(f"ear_{tg}"))
         parts.append(e)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_Hare", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_Hare", STEM,
+                                    style=dict(head=1.5, muzzle=0.8, leg=0.86, leg_thick=1.2, width=1.26, height=1.08, length=0.88, eye=0.98, tris=2600, lift=1.14, vivid=1.2))
     previews(STEM, (0, 0.03, 0.26), 1.20,
              closeups=[((0, 0.30, 0.42), 140, 10, 0.42), ((0, 0.30, 0.44), 180, 6, 0.40), ((0, 0.27, 0.44), 90, 2, 0.48)])
     return stats
