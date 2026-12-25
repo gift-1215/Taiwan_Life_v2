@@ -154,10 +154,11 @@ def body_colour(P, N, U, VV, name):
     csp = spot_mask(y, np.arctan2(N[..., 0], N[..., 2]), [(0.22 + 0.03 * (k % 3), -2.6 + 0.35 * k, 1.0) for k in range(16)], 0.010, 0.10)
     col = mix(col, C_SPOT, csp * chest * 0.85)
     # forehead: two white lines from the inner eye corners up over the crown, dark borders
-    fore = head * sstep(0.2, 0.5, N[..., 2]) * sstep(0.40, 0.43, y) * sstep(0.545, 0.53, y)
+    fore = head * sstep(0.2, 0.5, N[..., 2]) * sstep(0.40, 0.43, y) * sstep(0.572, 0.560, y)
     ax = np.abs(x)
-    white_l = (1 - sstep(0.004, 0.007, np.abs(ax - 0.016))) * fore
-    dark_l = ((1 - sstep(0.004, 0.007, np.abs(ax - 0.027))) + (1 - sstep(0.003, 0.006, ax))) * fore
+    path = 0.017 + 0.004 * sstep(0.49, 0.53, y) - 0.004 * sstep(0.54, 0.57, y)
+    white_l = (1 - sstep(0.0052, 0.0080, np.abs(ax - path))) * fore
+    dark_l = ((1 - sstep(0.004, 0.007, np.abs(ax - path - 0.012))) * sstep(0.515, 0.50, y) + (1 - sstep(0.003, 0.006, ax))) * fore
     col = mix(col, C_SPOT, np.clip(dark_l, 0, 1) * 0.92)
     col = mix(col, C_WHITE, white_l)
     # two dark cheek lines running back from the eye
@@ -272,7 +273,8 @@ def build():
         set_group(e, solid("head"))
         parts.append(e)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_LeopardCat", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_LeopardCat", STEM,
+                                    style=dict(head=1.62, muzzle=0.76, leg=0.74, leg_thick=1.5, width=1.36, height=1.18, length=0.82, neck=0.74, neck_thick=1.4, eye=0.95, tris=3200, lift=1.14, vivid=1.2, join=0.22))
     previews(STEM, (0, -0.15, 0.36), 1.95,
              closeups=[((0, 0.46, 0.57), 150, 8, 0.42), ((0, 0.46, 0.57), 180, 2, 0.36),
                        ((0, 0.42, 0.60), 0, 25, 0.42)])
