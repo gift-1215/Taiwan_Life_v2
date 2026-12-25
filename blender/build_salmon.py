@@ -28,8 +28,8 @@ BONES = [
     ("Tail_2", (0, -0.25, 0.28), (0, -0.68, 0.28), "Tail_1", True),
 ]
 
-C_BACK = rgb("#56573a")
-C_SIDE = rgb("#c4bd98")
+C_BACK = rgb("#4a6460")
+C_SIDE = rgb("#b9cbbf")
 C_BELLY = rgb("#eeebde")
 C_PARR = rgb("#4c4d3f")
 C_SPOT = rgb("#1d1c17")
@@ -77,7 +77,7 @@ def body_colour(P, N, U, VV, name):
     for ys, hf in SPOTS:
         zs = zc + hf * hgt * 0.85
         d = np.sqrt((y - ys) ** 2 + (z - zs) ** 2) / 0.0058
-        col = mix(col, C_SPOT, (1 - sstep(0.7, 1.1, d)) * sstep(0.0, 0.3, N[..., 2] + 0.2) * sstep(0.47, 0.42, y))
+        col = mix(col, C_SPOT, (1 - sstep(0.7, 1.1, d)) * sstep(0.0, 0.3, N[..., 2] + 0.2) * sstep(0.36, 0.32, y))
     # gill cover edge and darker snout top
     gill = np.abs(y - (0.312 - 0.8 * (z - 0.30) ** 2))
     col = mix(col, rgb("#8d8466"), (1 - sstep(0.003, 0.008, gill)) * sstep(0.10, 0.07, np.abs(z - 0.30)) * side * 0.6)
@@ -178,7 +178,8 @@ def build():
         o = ob.ob if hasattr(ob, "ob") else ob
         set_group(o, w)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "FormosanSalmon", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "FormosanSalmon", STEM,
+                                    style=dict(head=1.0, muzzle=1.0, leg=1.0, leg_thick=1.0, width=1.25, height=1.16, length=0.84, eye=1.3, tris=2200, lift=1.10, vivid=1.2))
     previews(STEM, (0, -0.10, 0.30), 1.55,
              closeups=[((0, 0.40, 0.30), 120, 8, 0.36), ((0, -0.05, 0.30), 90, 0, 0.80), ((0, -0.60, 0.29), 60, 10, 0.40)])
     return stats
