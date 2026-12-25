@@ -157,9 +157,9 @@ export function whaleBreath(seed) {
       for(const [i,item] of values.entries()){
         const t=clamp((elapsed-item.delay)/1.0,0,1), rise=1-(1-t)**2.1;
         const bloom=.014+rise*.17;
-        points[i*3]=-.061-.24*rise+item.x*bloom-.14*t*t;
-        points[i*3+1]=.443+rise*(.32+.22*item.y)-.13*t*t*(calm?.3:1);
-        points[i*3+2]=.767+.34*rise+item.z*bloom+.11*t*t;
+        points[i*3]=-.071-.24*rise+item.x*bloom-.14*t*t;
+        points[i*3+1]=.505+rise*(.32+.22*item.y)-.13*t*t*(calm?.3:1);
+        points[i*3+2]=.644+.34*rise+item.z*bloom+.11*t*t;
         alpha[i]=smoothstep(t,0,.10)*(1-smoothstep(t,.20,1))*.29;
         sizes[i]=item.size*(.29+1.50*t);
       }
@@ -174,8 +174,8 @@ export function whaleSurfacePose(time, age) {
   const breach=smoothstep(time,23,26.9)*(1-smoothstep(time,29,31));
   const y=SEA_LEVEL-1.18+.071*Math.sin(age*1.3)-down*6.20;
   const pitch=pitching*1.19-.135*breach;
-  const showFlukes=pitch>.53 && y+.43*Math.cos(pitch)+4.68*Math.sin(pitch)>SEA_LEVEL+.35;
-  const hidden=y+Math.max(2.24*Math.cos(pitch),4.68*Math.sin(pitch)+.43)<SEA_LEVEL+.04;
+  const showFlukes=pitch>.53 && y+.43*Math.cos(pitch)+4.38*Math.sin(pitch)>SEA_LEVEL+.35;
+  const hidden=y+Math.max(2.24*Math.cos(pitch),4.38*Math.sin(pitch)+.43)<SEA_LEVEL+.04;
   return {y,pitch,showFlukes,hidden};
 }
 

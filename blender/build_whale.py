@@ -182,16 +182,17 @@ def build():
     # broad triangular flukes with a central notch
     def fluke(u, v):
         au = abs(u)
-        le = -0.845 - 0.095 * au ** 1.25
-        te = -0.985 - 0.050 * au + 0.045 * math.exp(-(u / 0.10) ** 2)
-        tip_round = 1 - 0.35 * max(0.0, au - 0.85) / 0.15
+        le = -0.780 - 0.250 * au ** 1.2
+        te = -1.075 + 0.020 * au + 0.085 * math.exp(-(u / 0.085) ** 2)
+        tip_round = 1.0
         y = le + (te - le) * v * tip_round
-        return V((u * 0.465, y, 0.348 + 0.004 * (1 - au)))
+        return V((u * 0.430, y, 0.348 + 0.004 * (1 - au)))
     fl = sheet("WH_Flukes", fluke, 24, 5, m_fin, 0.018)
     set_group(fl, solid("Tail_2"))
     parts.append(fl)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "SpermWhale", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "SpermWhale", STEM,
+                                    style=dict(head=1.0, muzzle=1.0, leg=1.0, leg_thick=1.0, width=1.16, height=1.14, length=0.84, eye=2.0, tris=2600, lift=1.55, vivid=1.15, floor="#2c3a48"))
     previews(STEM, (0, -0.05, 0.36), 2.15,
              closeups=[((0, 0.62, 0.40), 130, 12, 0.70), ((0, -0.50, 0.42), 90, 20, 0.90), ((0, 0.30, 0.30), 235, 4, 0.75)])
     return stats
