@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getAnimal } from './data.js';
 import { primaryPool } from './landscape.js';
 import { randomFrom } from './models.js';
 import { bodiesOverlap, readBody, rememberPose, restorePose } from './collision.js';
@@ -12,6 +13,8 @@ const turn = (from,to,t) => from + Math.atan2(Math.sin(to-from),Math.cos(to-from
 const patchSamples=Array.from({length:16},(_,i)=>i/16);
 
 // Authentic staggered behavior playlists so the flock never moves in robotic unison
+// The full entry from the field guide, so the camera can name what it sees.
+const observed=(id,key)=>getAnimal(id).behaviors.find(item=>item.key===key)??getAnimal(id).behaviors[0];
 const SPOONBILL_PLAYLISTS = [
   [{ key: 'sweep', dur: 11.5 }, { key: 'wade', dur: 6.5 }, { key: 'preen', dur: 7.5 }, { key: 'one-leg', dur: 9.0 }, { key: 'stretch', dur: 4.5 }],
   [{ key: 'one-leg', dur: 9.5 }, { key: 'sleep', dur: 11.0 }, { key: 'stretch', dur: 4.8 }, { key: 'wade', dur: 6.0 }, { key: 'sweep', dur: 10.5 }],
@@ -38,7 +41,7 @@ export class SpoonbillWetland {
       const r=.10+Math.sqrt(random())*.82;
       const px=x+Math.cos(theta)*rx*r, pz=z+Math.sin(theta)*rz*r;
       const y=this.height(px,pz);
-      if(y>water-.48 && y<water-.035) shallows.push(v(px,y,pz));
+      if(y>water-.31 && y<water-.035) shallows.push(v(px,y,pz));
     }
     for(let i=0;i<500;i++){
       const theta=i*2.39996+random()*.15;
@@ -59,7 +62,7 @@ export class SpoonbillWetland {
       bird.id='spoonbill';
       bird.key=`spoonbill:${i}`;
       bird.guest=true;
-      bird.behavior={key:'wade'};
+      bird.behavior=observed('spoonbill','wade');
       bird.model.userData.animal='spoonbill';
       bird.model.userData.subjectKey=bird.key;
       bird.phase=random()*TAU;
@@ -132,7 +135,7 @@ export class SpoonbillWetland {
       animal.id=species;
       animal.key=`${species}:${num}`;
       animal.guest=true;
-      animal.behavior={key:crab?'scuttle':'hop'};
+      animal.behavior=observed(species,crab?'scuttle':'hop');
       animal.model.userData.animal=species;
       animal.model.userData.subjectKey=animal.key;
       this.group.add(animal.model);
@@ -281,7 +284,7 @@ export class SpoonbillWetland {
         arm.rotation.y=side*(.10+.16*waving);
         jaw.rotation.x=.08+.18*Math.max(0,clawWave)*(big?waving:.6);
       }
-      animal.behavior={key:moving>.22?'scuttle':waving>.45?'wave':'rest'};
+      animal.behavior=observed('fiddlercrab',moving>.22?'scuttle':waving>.45?'wave':'rest');
     }else{
       // Mudskippers hop forward with pectoral fins, then gently pivot only when paused between legs.
       const turnToBack=smoothstep(cycle,.38,.49);
@@ -306,7 +309,7 @@ export class SpoonbillWetland {
       const paused=1-moving;
       const display=paused*smoothstep(Math.sin(age*.58+animal.displayBias*TAU),.1,.55);
       if(animal.dorsal) animal.dorsal.scale.y=lerp(.55,1.25,display);
-      animal.behavior={key:moving>.22?'hop':display>.5?'display':'rest'};
+      animal.behavior=observed('mudskipper',moving>.22?'hop':display>.5?'display':'rest');
     }
   }
 
@@ -430,7 +433,7 @@ export class SpoonbillWetland {
         foot.rotation.x=lerp(-leg.rotation.x-shin.rotation.x,.19,flight);
       }
     }
-    bird.behavior={key:flight>.25?'fly':env>.35?activeKey:'wade'};
+    bird.behavior=observed('spoonbill',flight>.25?'fly':env>.35?activeKey:'wade');
     return flight;
   }
 }

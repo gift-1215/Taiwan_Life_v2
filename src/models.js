@@ -23,9 +23,9 @@ const toneSteps = (() => {
 })();
 const toonLook = { enabled: true };
 function surfaceMaterial(options) {
-  const { roughness = .87, metalness, ...rest } = options;
+  const { roughness = .87, metalness, flatShading, ...rest } = options;
   return toonLook.enabled ? new THREE.MeshToonMaterial({ gradientMap: toneSteps, ...rest })
-    : new THREE.MeshStandardMaterial({ roughness, ...rest });
+    : new THREE.MeshStandardMaterial({ roughness, flatShading, ...rest });
 }
 // Land uses a slightly stronger ramp, so cliff faces turned from the sun read as shaded planes.
 const landSteps = (() => {
@@ -1436,14 +1436,13 @@ export function batchSculpture(root, recursive = true, separateCanopy = false) {
         return geometry;
       });
       const geometry = mergeGeometries(geometries);
-      const opening = { value:0 };
-      const material = kind === 'canopy' ? canopyMaterial(opening, false) : finish('#ffffff', { vertexColors:true, side:THREE.DoubleSide });
+      const material = kind === 'canopy' ? canopyMaterial(false) : finish('#ffffff', { vertexColors:true, side:THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry, material);
       if (kind === 'canopy') {
-        const faded = new THREE.Mesh(geometry, canopyMaterial(opening, true));
+        const faded = new THREE.Mesh(geometry, canopyMaterial(true));
         faded.visible = false;
         faded.renderOrder = 8;
-        group.userData.canopy = { opening, faded };
+        group.userData.canopy = { faded };
         group.add(faded);
       }
       group.add(mesh);
@@ -1453,21 +1452,29 @@ export function batchSculpture(root, recursive = true, separateCanopy = false) {
   }
 }
 
-function canopyMaterial(opening, blended) {
+// Crowns turn translucent only where an animal stands behind them; every other tree stays whole.
+// Each subject is its place on the screen, its distance, and how wide the gap in the leaves should be.
+export const CANOPY_SUBJECTS = 8;
+export const canopyView = { subjects:{ value:Array.from({ length:CANOPY_SUBJECTS },()=>new THREE.Vector4(0,0,-1,0)) }, aspect:{ value:1.5 } };
+function canopyMaterial(blended) {
   const material = surfaceMaterial({ vertexColors:true, transparent:blended, depthWrite:!blended, roughness:.83 });
   material.customProgramCacheKey = () => blended ? 'canopy-blend' : 'canopy-solid';
   material.onBeforeCompile = shader => {
-    shader.uniforms.canopyOpening = opening;
-    shader.vertexShader = 'varying vec2 canopyScreen;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\ncanopyScreen = gl_Position.xy / gl_Position.w;');
-    shader.fragmentShader = 'uniform float canopyOpening;\nvarying vec2 canopyScreen;\n' +
+    shader.uniforms.canopySubjects = canopyView.subjects;
+    shader.uniforms.canopyAspect = canopyView.aspect;
+    shader.vertexShader = 'varying vec3 canopyScreen;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\ncanopyScreen = vec3(gl_Position.xy / gl_Position.w, gl_Position.w);');
+    shader.fragmentShader = `uniform vec4 canopySubjects[${CANOPY_SUBJECTS}];\nuniform float canopyAspect;\nvarying vec3 canopyScreen;\n` +
       shader.fragmentShader.replace('#include <alphatest_fragment>', `
-        vec2 openingPoint = canopyScreen - vec2(0.0, 0.10);
-        float edge = length(openingPoint * vec2(0.92, 1.05));
-        float window = 1.0 - smoothstep(mix(0.08, 0.66, canopyOpening), mix(0.54, 1.20, canopyOpening), edge);
-        float cover = 1.0 - canopyOpening * window;
+        float cover = 1.0;
+        for (int i = 0; i < ${CANOPY_SUBJECTS}; i++) {
+          vec4 subject = canopySubjects[i];
+          if (subject.w <= 0.0 || canopyScreen.z > subject.z) continue;
+          float gap = length((canopyScreen.xy - subject.xy) * vec2(canopyAspect, 1.0));
+          cover = min(cover, .10 + .90 * smoothstep(subject.w * .62, subject.w * 1.25, gap));
+        }
         // Composite the translucent part once per visible leaf surface, without a dither mask.
-        ${blended ? 'if (cover >= .999 || cover <= .002) discard; diffuseColor.a *= cover * cover;' : 'if (cover < .999) discard;'}
+        ${blended ? 'if (cover >= .999) discard; diffuseColor.a *= cover * cover;' : 'if (cover < .999) discard;'}
         #include <alphatest_fragment>`);
   };
   return material;

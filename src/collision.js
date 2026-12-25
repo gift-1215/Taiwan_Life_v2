@@ -275,12 +275,15 @@ export class IslandCollisions {
     return null;
   }
 
-  groundLift(body, water = false) {
+  // `trunk` is the height of the belly in the model, given while an animal lies on its legs or sits. The legs
+  // are folded away then, so only what is above the belly has to clear the ground.
+  groundLift(body, water = false, trunk = null) {
     let lift=0;
     const skinned = !!body.isSkinned;
     for(const {local,matrix,role} of body.active){
+      if(trunk!==null && role==='foot') continue;
       const {min,max}=local;
-      const y=skinned
+      const y=trunk!==null ? Math.max(min.y,trunk) : skinned
         ? (role==='foot' ? min.y + 0.012 : min.y + (max.y-min.y)*0.12)
         : min.y+(max.y-min.y)*(role==='foot'?.35:.27);
       const tolerance=skinned ? (role==='foot' ? .012 : .025) : (role==='foot'?.092:.075);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { primaryPool } from './landscape.js';
 import { randomFrom } from './models.js';
-import { RIVER_END, RIVER_START, SALMON_REACH, WATERFALL, riverAt, waterfallAt } from './river-course.js';
+import { RIVER_END, RIVER_START, SALMON_REACH, WATERFALL, riverAt, riverStation, waterfallAt } from './river-course.js';
 
 const { lerp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI*2;
@@ -64,7 +64,7 @@ function waterMaterial(pond,plunge) {
         vec3 color=mix(clearWater,deepWater,smoothstep(.12,1.22,waterDepth)*.70);
         color=mix(color,light,clamp(glint,0.,.95));
         float alpha=.22+.26*smoothstep(.06,1.04,waterDepth)+reflectivity*.17+glint*.52;
-        float inlet=mix(1.0-smoothstep(11.1,13.85,waterPosition.z),1.,basin);
+        float inlet=mix(1.0-smoothstep(${riverStation(11.1).toFixed(2)},${riverStation(13.85).toFixed(2)},waterPosition.z),1.,basin);
         gl_FragColor=vec4(color,clamp(alpha,0.,.91)*belowBank*poolEdge*inlet*emergence);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -182,8 +182,8 @@ function waterfallSpray(plunge) {
         vec3 point=position+vec3(drift.y*age+.28*age*mist,lift*.82,age*drift.z*1.12);
         float size=mix((.077+drift.x*.098)*(.6+.4*sin(age*3.14)),.66+age*.97,mist);
         alpha=sin(age*3.14159)*mix(.60,.21,mist);
-        gl_PointSize=clamp(pixelScale*size,1.,95.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+        gl_PointSize=clamp(pixelScale*size/gl_Position.w,1.,95.);
       }`,
     fragmentShader:`
       uniform float emergence;
@@ -277,6 +277,15 @@ export function prepareSalmon(resident) {
   salmonMotion(resident,0,()=>true);
 }
 
+// Something stands in the way, a boulder or another fish: draw in toward the far bank and try again.
+export function goAround(river) {
+  if(!river.detour) river.away=-Math.sign(Math.sin(river.phase))||1;
+  river.detour=Math.min(1,(river.detour??0)+.07);
+  // No way through even along the far bank: draw this end of the patrol in, little by little.
+  const [from,to]=river.patrol;
+  if(river.detour===1 && to-from>.06) river.patrol=Math.cos(river.phase)<0?[from+.0016,to]:[from,to-.0016];
+}
+
 export function salmonMotion(resident,delta,room) {
   const {river,track,area,index}=resident, {terrain}=area;
   const stage=terrain.stage??0;
@@ -285,7 +294,8 @@ export function salmonMotion(resident,delta,room) {
     const reach=riverAt(z,stage);
     const lane=index%2===0?-.068:.068;
     // A wider lateral swing gives the fish room to turn around at each end of its reach.
-    const x=reach.x+reach.width*(lane+Math.sin(phase)*(.29+.025*growth));
+    const detour=river.detour??0;
+    const x=reach.x+reach.width*(lerp(lane,(river.away??0)*.24,detour)+Math.sin(phase)*(.29+.025*growth)*(1-detour*.86));
     const depth=.49+.062*Math.sin(phase*2+index)-growth*.067;
     return new THREE.Vector3(x-terrain.x,reach.y-depth,z-terrain.z);
   };
@@ -302,8 +312,10 @@ export function salmonMotion(resident,delta,room) {
     river.phase=phase;
     track.point.copy(point);
     track.heading.copy(motionAt(phase+.034,thrust)).sub(point).setY(0).normalize();
-  }
+  }else if(delta>0) goAround(river);
   river.clock=time;
+  river.detour=(river.detour??0)*Math.exp(-delta*.16);
+  if(river.detour<.004) river.detour=0;
   return {point:track.point,heading:track.heading,behavior:feeding>.35?'feed':station>.52?'station':'swim',
     absolute:true,sea:true,pitch:-feeding*.13,roll:.11*Math.cos(river.phase),actionTime:time};
 }

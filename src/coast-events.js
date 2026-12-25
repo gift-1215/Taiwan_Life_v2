@@ -66,7 +66,9 @@ function mountainFlight(extent, mountain, terrain, yaw, tilt) {
     const wx=mountain.x+x*HABITAT_SCALE,wz=mountain.z+z*HABITAT_SCALE;
     return new THREE.Vector3(wx,terrain(wx,wz),wz);
   };
-  const first=ridge(-4.8,-5.35), last=ridge(4.3,-5.7);
+  const first=ridge(-4.6,-9.2), last=ridge(-.8,-9.3);
+  // Stay near the mountain, however large the island around it is.
+  extent={ minX:Math.max(extent.minX,mountain.x-40),maxX:Math.min(extent.maxX,mountain.x+34),maxZ:Math.min(extent.maxZ,mountain.z+34) };
   const facing=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
   const start=behindCrest(first,terrain,facing,tilt), end=behindCrest(last,terrain,facing,tilt);
   const landscape=(x,z,lift)=>new THREE.Vector3(x,Math.max(.55,terrain(x,z))+lift,z);

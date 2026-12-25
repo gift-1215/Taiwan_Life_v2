@@ -9,6 +9,8 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs",
+    "qa": "node scripts/qa.mjs",
+    "single": "node scripts/single-file.mjs",
     "mobile:sync": "npm run build && cap sync",
     "mobile:ios": "cap open ios",
     "mobile:android": "cap open android"

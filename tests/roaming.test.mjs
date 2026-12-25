@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { ANIMALS, HABITATS } from '../src/data.js';
+import { ANIMALS, HABITATS, LAGOON_ANIMALS } from '../src/data.js';
 import { animalModel, poseAnimal } from '../src/models.js';
 import { ISLAND_AREAS, LAND_SCALE, createIslandSurface, islandField } from '../src/landscape.js';
 import { createTerrain, terrainAir, terrainFeature, terrainInterest, terrainObstacles } from '../src/terrain.js';
@@ -24,7 +24,7 @@ function landscape(areas, stage = 0) {
 }
 
 const { terrains:[foothill], obstacles, options:meadow }=landscape(HABITATS.slice(0,1));
-const clearing=roamingSpace(foothill,'deer',obstacles,[],meadow);
+const clearing=roamingSpace(foothill,'muntjac',obstacles,[],meadow);
 
 test('山羌沿空地走動，會停下並靠近樟樹擦出氣味', () => {
   assert.ok(Math.abs(LAND_SCALE ** 2 - 10) < 1e-8);
@@ -81,7 +81,7 @@ test('新增物件後會重新尋路，個體與時段也會改變活動節奏',
   const { route } = roamingPose(deer, 0);
   const { point } = routeSample(route, route.length * .65);
   const barrier = { x: point.x, z: point.z, rx: .80, rz: .80, kind: 'cliff' };
-  const revised = roamingSpace(foothill,'deer',[...obstacles,barrier],[],meadow);
+  const revised = roamingSpace(foothill,'muntjac',[...obstacles,barrier],[],meadow);
   updateRoamingSpace(deer, revised);
   for (let frame = 0; frame < 500; frame++) {
     const pose = roamingPose(deer, .10, 'day');
@@ -139,7 +139,8 @@ test('池畔、草窩和穿山甲洞口會成為棲地活動目的地', () => {
 });
 
 test('動物的頭、軀幹與四肢都在同一片連續網格上', () => {
-  for (const { id } of ANIMALS) {
+  // 潟湖的琵鷺、彈塗魚和招潮蟹由 wetland-models.js 另外建立，不走這條連續蒙皮的流程。
+  for (const { id } of ANIMALS.filter(animal => !LAGOON_ANIMALS.has(animal.id))) {
     const model = animalModel(id), skin = model.children.find(object=>object.isSkinnedMesh);
     const count = skin.geometry.getAttribute('position').count, faces = skin.geometry.index.array;
     const group = Array.from({ length:count },(_,index)=>index);
@@ -159,11 +160,11 @@ test('動物的頭、軀幹與四肢都在同一片連續網格上', () => {
 });
 
 test('山羌受驚時會從伏地抬起身子並朝聲音轉頭', () => {
-  const model = animalModel('deer');
+  const model = animalModel('muntjac');
   const { body, head } = model.userData.rig;
   poseAnimal(model, 'rest', 0);
   const resting = body.position.y;
-  poseAnimal(model, 'deer-alert', 0, 1, 0, 1, -.7);
+  poseAnimal(model, 'muntjac-alert', 0, 1, 0, 1, -.7);
   assert.ok(body.position.y - resting > .20);
   assert.ok(head.rotation.x < 0);
   assert.equal(head.rotation.y, -.42);

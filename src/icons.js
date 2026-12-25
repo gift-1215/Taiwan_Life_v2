@@ -1,4 +1,5 @@
 const paths = {
+  flag: '<path d="M5 21V4m0 1c5-3 8 3 14 0v9c-6 3-9-3-14 0"/>',
   leaf: '<path d="M20 4C11 2 3 7 5 14c2 7 12 6 15-10Z"/><path d="m4 21 11-11M8 14v-4m4 0h4"/>',
   island: '<path d="m3 18 4-7 4 3 4-9 6 13Z"/><path d="M2 21h20M13 9l2 2 2-1"/>',
   tree: '<path d="m12 2 7 8h-3l5 6H3l5-6H5Z"/><path d="M12 16v6m-4 0h8"/>',
@@ -45,6 +46,11 @@ export const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 2
 // dark outline, and the whole shape gets a white halo, so it reads on any background without a box.
 const ink = '#2c463c';
 const stickers = {
+  flag: [
+    ['rect', 'x="4.4" y="2.8" width="2" height="19" rx="1"', '#a9785a'],
+    ['path', 'd="M6.4 4.4c4.6-2.4 7.6 2.2 13.4-.2v9.4c-5.8 2.4-8.8-2.2-13.4.2Z"', '#f4b04f'],
+    ['path', 'd="M9.6 9.4l2 2 3.6-3.8"', 'none', '#fff8ea'],
+  ],
   island: [
     ['path', 'd="M2 18.4c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0 2 .9 2 .9V21.6H2Z"', '#7fd0d6'],
     ['path', 'd="M3.6 18.2c.9-4.1 4.2-7.1 8.4-7.1s7.5 3 8.4 7.1Z"', '#8fd06a'],

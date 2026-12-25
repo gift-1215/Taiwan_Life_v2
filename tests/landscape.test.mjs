@@ -1,69 +1,79 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ISLAND_AREAS, ISLAND_BOUNDS, SEA_LEVEL, createIslandSurface, islandField, featurePoint, primaryPool } from '../src/landscape.js';
-import { RIVER_END, RIVER_START, SALMON_REACH, WATERFALL, riverAt, waterfallAt } from '../src/river-course.js';
+import { ISLAND_AREAS, ISLAND_BOUNDS, SEA_LEVEL, boundaryDistance, createIslandSurface, islandField, featurePoint, primaryPool } from '../src/landscape.js';
+import { RIVER_END, RIVER_START, SALMON_REACH, WATERFALL, riverAt, riverStation, waterfallAt } from '../src/river-course.js';
 
 const mainAreas = ISLAND_AREAS.filter(area=>area.style!=='lagoon');
 
-function landCells(surface) {
+const {minX,maxX,minZ,maxZ}=ISLAND_BOUNDS, across=Math.round((maxX-minX)*2)+1;
+const cellAt = (x,z) => Math.round((z-minZ)*2)*across+Math.round((x-minX)*2);
+// Separate pieces of land above the waterline, largest first.
+function landmasses(surface) {
   const cells = new Set();
-  const {minX,maxX,minZ,maxZ}=ISLAND_BOUNDS;
-  for (let z=minZ; z<=maxZ; z+=.5) {
-    for (let x=minX; x<=maxX; x+=.5) {
-      if (surface.height(x,z)>SEA_LEVEL+.025) cells.add((z-minZ)*2000+(x-minX)*2);
-    }
+  for (let z=minZ; z<=maxZ; z+=.5) for (let x=minX; x<=maxX; x+=.5)
+    if (surface.height(x,z)>SEA_LEVEL+.025) cells.add(cellAt(x,z));
+  const pieces = [];
+  while (cells.size) {
+    const start = cells.values().next().value, piece = new Set([start]);
+    cells.delete(start);
+    for (const point of piece) for (const next of [point-1,point+1,point-across,point+across]) if (cells.delete(next)) piece.add(next);
+    if (piece.size>12) pieces.push(piece);
   }
-  return cells;
+  return pieces.sort((a,b)=>b.size-a.size);
 }
+const onMainland = mainAreas.filter(area=>!['ocean','beach'].includes(area.style));
 
-function allConnected(cells) {
-  const start = cells.values().next().value;
-  const queue = [start];
-  cells.delete(start);
-  for (const point of queue) {
-    for (const next of [point - 1, point + 1, point - 1000, point + 1000]) {
-      if (cells.delete(next)) queue.push(next);
-    }
-  }
-  return cells.size === 0;
-}
-
-test('陸岸棲地沿同一個島復育，深水海溝復育後仍是海面', () => {
+test('第一天就看得到完整的臺灣，復育只讓土地上色，不改變島的輪廓', () => {
   const surface = createIslandSurface();
-  let previousArea = 0;
-  for (let count = 1; count <= mainAreas.length; count++) {
+  surface.set(islandField(mainAreas.slice(0,1)));
+  const first=landmasses(surface);
+  const south=[...first[0]].map(cell=>Math.floor(cell/across)/2+minZ);
+  const spread=(values)=>values.reduce((range,value)=>[Math.min(range[0],value),Math.max(range[1],value)],[Infinity,-Infinity]);
+  const [top,bottom]=spread(south), [west,east]=spread([...first[0]].map(cell=>cell%across/2+minX));
+  assert.ok(bottom-top>220, 'from the north cape to the south cape');
+  assert.ok((bottom-top)/(east-west)>1.6 && (bottom-top)/(east-west)<2.2, 'long and narrow like Taiwan');
+  for(const area of onMainland) assert.ok(first[0].has(cellAt(area.x,area.z))||area.style==='pond', `${area.id} is on the main island`);
+  // Guishan, Green Island and Xiaoliuqiu wait offshore; Orchid Island appears with the turtles.
+  assert.equal(first.length,4);
+  surface.set(islandField(mainAreas));
+  const last=landmasses(surface);
+  assert.equal(last.length,5);
+  assert.ok(Math.abs(last[0].size-first[0].size)<first[0].size*.06);
+  const sea=mainAreas.find(area=>area.style==='ocean');
+  assert.ok(surface.height(sea.x,sea.z)<SEA_LEVEL);
+});
+
+test('復育的棲地從原地長出來，過程中不會裂成碎塊', () => {
+  const surface = createIslandSurface();
+  surface.set(islandField(mainAreas.slice(0,1)));
+  for (let count = 2; count <= mainAreas.length; count++) {
     surface.set(islandField(mainAreas.slice(0, count)), true);
-    for (const progress of [.33, .50, .77, 1]) {
+    for (const progress of [.33, .77, 1]) {
       surface.update(progress);
-      const cells = landCells(surface);
-      assert.ok(cells.size > 0, `habitat ${count} at ${progress}`);
-      if (progress === 1) {
-        const area=mainAreas[count-1];
-        if(area.style==='ocean'){
-          assert.equal(cells.size,previousArea);
-          assert.ok(surface.height(area.x,area.z)<SEA_LEVEL);
-        }else assert.ok(cells.size-previousArea>220, 'a coastal or land habitat enlarges the island');
-        previousArea = cells.size;
-      }
-      assert.ok(allConnected(cells), `habitat ${count} at ${progress}`);
+      const pieces=landmasses(surface);
+      assert.ok(onMainland.slice(0,count).every(area=>area.style==='pond'||!mainAreas.slice(0,count).includes(area)||pieces[0].has(cellAt(area.x,area.z))), `habitat ${count} at ${progress}`);
     }
   }
 });
 
-test('升級後仍維持共同海岸，並保留台地、低地和高山的高程差', () => {
+test('每塊棲地都有平坦的活動地面，高低落差是一階一階的平台', () => {
   const surface = createIslandSurface();
-  const allMilestones = mainAreas.map(area => ({ ...area, stage: 3 }));
-  surface.set(islandField(allMilestones));
-  assert.ok(allConnected(landCells(surface)));
-  const [meadow,forest,wetland] = ISLAND_AREAS;
-  assert.ok(surface.height(forest.x,forest.z)-surface.height(meadow.x,meadow.z)>2.4);
-  assert.ok(surface.height(wetland.x,wetland.z)<surface.height(wetland.x,wetland.z-6.3)-.35);
-  const mountain=ISLAND_AREAS.find(area=>area.id==='cloud-forest');
-  const civet=ISLAND_AREAS.find(area=>area.id==='fern-ridge');
-  const peak=surface.height(mountain.x-3.3,mountain.z-8.3);
-  const grove=surface.height(civet.x,civet.z);
-  assert.ok(peak>25 && grove>8 && peak-grove>15);
-  assert.ok(grove>surface.height(forest.x,forest.z)+3.5);
+  surface.set(islandField(mainAreas));
+  for(const area of mainAreas.filter(area=>!['ocean','beach','lagoon'].includes(area.style))){
+    let level=0, total=0;
+    for(let x=-area.rx;x<=area.rx;x+=.7) for(let z=-area.rz;z<=area.rz;z+=.7){
+      if(boundaryDistance(area,x,z)<1.4) continue;
+      total++;
+      const wx=area.x+x, wz=area.z+z, y=surface.height(wx,wz);
+      if(Math.abs(surface.height(wx+.2,wz)-y)+Math.abs(surface.height(wx,wz+.2)-y)<.01) level++;
+    }
+    assert.ok(level/total>(area.style==='pond'?.5:.6), `${area.id} is ${Math.round(level/total*100)}% level`);
+  }
+  const at=id=>ISLAND_AREAS.find(area=>area.id===id), y=(area,x=0,z=0)=>surface.height(area.x+x,area.z+z);
+  const mountain=at('cloud-forest'), peak=y(mountain,-3.9,-14.0);
+  assert.ok(peak>13, `summit at ${peak}`);
+  assert.ok(y(at('ridge'))>5.3 && y(at('fern-ridge'))>y(at('foothill'))+1.5);
+  assert.ok(y(at('spring-creek'),-7)>y(at('rain-tree'))+6);
 });
 
 test('Lv.50 的峭壁、山頭或水岸抬升覆蓋成片地形', () => {
@@ -94,9 +104,9 @@ test('復育高山溪谷後由高處發源，沿河床、瀑布和欒樹林流�
       previous=p.y;
     }
     const high=riverAt(WATERFALL[0],stage), low=riverAt(WATERFALL[1],stage);
-    assert.ok(high.y-low.y>=8);
-    assert.ok(surface.height(stream.x-5,stream.z)>13);
-    assert.ok(riverAt(-14.8,stage).y>riverAt(-7.25,stage).y+.9);
+    assert.ok(high.y-low.y>=4.5);
+    assert.ok(surface.height(stream.x-7,stream.z)>10);
+    assert.ok(riverAt(riverStation(-14.8),stage).y>riverAt(riverStation(-7.25),stage).y+.9);
     for(const t of [.1,.3,.5,.7,.9]){
       const fall=waterfallAt(high,low,t);
       for(const width of [-.78,0,.78])
@@ -104,7 +114,7 @@ test('復育高山溪谷後由高處發源，沿河床、瀑布和欒樹林流�
     }
     const pool=riverAt(RIVER_END,stage);
     assert.equal(pool.y,primaryPool(ISLAND_AREAS.find(area=>area.style==='pond'))[4]);
-    const deep=riverAt(-33.8,stage).depth;
+    const deep=riverAt(riverStation(-33.8),stage).depth;
     if(stage) assert.ok(deep>earlyDepth+.2);
     else earlyDepth=deep;
   }
@@ -115,17 +125,14 @@ test('復育高山溪谷後由高處發源，沿河床、瀑布和欒樹林流�
     previous=point;
   }
   assert.ok(length>37,'the fish have two broad bends and over 37 river units to swim');
-  assert.ok(riverAt(-34).x>riverAt(-26.45).x+14);
+  assert.ok(riverAt(riverStation(-34)).x>riverAt(riverStation(-26.45)).x+14);
 });
 
-test('復育潟湖時，它從雨水池所在的海岸相連並保有淺水區',()=>{
+test('潟湖在西南海岸，和本島相連並保有淺水區',()=>{
   const surface=createIslandSurface(), lagoon=ISLAND_AREAS.at(-1);
-  const preceding=mainAreas.slice(0,4), [x,z,,,water]=primaryPool(lagoon);
-  surface.set(islandField(preceding));
-  const before=landCells(surface).size;
-  surface.set(islandField([...preceding,lagoon]));
-  const after=landCells(surface);
-  assert.ok(after.size>before+180);
-  assert.ok(allConnected(after));
+  const [x,z,,,water]=primaryPool(lagoon);
+  surface.set(islandField([...mainAreas.slice(0,4),lagoon]));
+  const [mainland]=landmasses(surface);
+  assert.ok(mainland.has(cellAt(lagoon.x-9.5,lagoon.z-6))||mainland.has(cellAt(lagoon.x+11,lagoon.z)));
   assert.ok(surface.height(lagoon.x+x,lagoon.z+z)<water-.18);
 });

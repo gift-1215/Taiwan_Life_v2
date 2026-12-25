@@ -25,7 +25,7 @@ export const ANIMALS = [
     ['splash', '枝頭躍入水中', '樹蛙會從水邊枝葉跳進池裡。游泳時，兩條後腿同時蹬水，接著收腿滑行。', 2],
     ['insect', '伸舌捕蟲', '飛蟲靠近時，樹蛙會迅速伸出舌頭捕捉牠。', 3],
   ]),
-  wildlife('hare', '臺灣野兔', 'Lepus sinensis formosus', '臺灣原生動物', '耳朵長、後腿有力，灰褐色的毛能融入草地。多在入夜後外出，白天會躲在植被或倒木間休息。', 'https://www.zoo.gov.taipei/News_Content.aspx?n=BD065B2FA7782989&s=762BDC6DE81502D9&sms=72544237BBE4C5F6', [
+  wildlife('hare', '臺灣野兔', 'Lepus sinensis formosus', '臺灣特有亞種', '耳朵長、後腿有力，灰褐色的毛能融入草地。多在入夜後外出，白天會躲在植被或倒木間休息。', 'https://www.zoo.gov.taipei/News_Content.aspx?n=BD065B2FA7782989&s=762BDC6DE81502D9&sms=72544237BBE4C5F6', [
     ['walk', '草坡日常'], ['rest', '縮在草中', '野兔白天常在遮蔽物旁休息。伏低身子時，灰褐色的毛會融進枯草的顏色。'],
     ['groom', '抬爪洗臉', '野兔會用前爪梳理臉上的毛，清掉沾上的草屑和灰塵。'],
     ['shelter', '鑽進草坡淺穴', '臺灣野兔會利用草叢、低窪、岩縫或現成的洞穴躲藏。', 2],
@@ -71,12 +71,12 @@ export const ANIMALS = [
     ['stretch', '展翅伸懶腰', '歇息一段時間後，黑面琵鷺會高舉潔白寬闊的雙翼伸展筋骨、輕拍羽尖。', 3],
     ['fly', '展翼降臨潟湖', '飛行時長頸與黑腳會筆直前後伸展，以穩健振翅與滑翔分批降落在平靜的淺水潟湖。', 3],
   ]),
-  wildlife('mudskipper', '彈塗魚', 'Periophthalmus modestus', '臺灣原生潮間帶魚類', '兩眼高高凸起在頭頂，強壯的胸鰭像小手臂一樣能在泥灘上撐著跳躍前進，是臺灣紅樹林與泥灘地常見的兩棲魚類。', 'https://www.tjnp.gov.tw/', [
+  wildlife('mudskipper', '彈塗魚', 'Periophthalmus modestus', '臺灣原生潮間帶魚類', '兩眼高高凸起在頭頂，強壯的胸鰭像小手臂一樣能在泥灘上撐著跳躍前進，是臺灣紅樹林與泥灘地常見的兩棲魚類。', 'https://taieol.tw/pages/29474/media', [
     ['hop', '泥灘撐跳'],
     ['rest', '泥面曬太陽', '退潮後彈塗魚會停在濕潤的泥灘上，靠皮膚與鰓室保水呼吸，凸出的雙眼隨時觀察四周。', 2],
     ['display', '豎起背鰭', '宣示領域或遇到鄰居時，彈塗魚會撐起身子並豎起背鰭展示。', 3],
   ]),
-  wildlife('fiddlercrab', '招潮蟹', 'Uca arcuata', '臺灣原生潮間帶蟹類', '雄蟹擁有一隻極為醒目的巨大螯足，會站在泥灘洞口旁有節奏地揮舞，像是招喚潮水一般，也是求偶與宣示領域的信號。', 'https://www.tjnp.gov.tw/', [
+  wildlife('fiddlercrab', '招潮蟹', 'Tubuca arcuata', '臺灣原生潮間帶蟹類', '雄蟹擁有一隻極為醒目的巨大螯足，會站在泥灘洞口旁有節奏地揮舞，像是招喚潮水一般，也是求偶與宣示領域的信號。', 'https://taieol.tw/pages/126260', [
     ['scuttle', '泥灘橫行'],
     ['wave', '揮舞大螯', '雄性招潮蟹會在泥灘上高舉並節奏性地揮動大螯，吸引雌蟹並提醒鄰居保持距離。', 2],
     ['rest', '洞口警戒', '一有風吹草動，招潮蟹會停下腳步並豎起細長的眼柄觀察，隨時準備橫行退回泥洞。', 2],
@@ -115,24 +115,59 @@ export const PLANTS = [
   tree('oak', '青剛櫟', 'Quercus glauca', '常綠闊葉樹，葉片上端可見鋸齒。秋冬成熟的橡實是臺灣黑熊會取食的堅果。', 'https://theme.forest.gov.tw/forestplant/Info/000076'),
 ];
 
-const area = (id, name, animal, x, z, rx, rz, style, plants, landmarks) => ({
-  id, name, animal, x, z, rx, rz, style, plants, landmarks,
-});
+const area = (id, name, animal, style, plants, landmarks) => ({ id, name, animal, style, plants, landmarks });
 export const HABITATS = [
-  area('foothill', '淺山林緣', 'muntjac', 0, 0, 3.7, 3.05, 'meadow', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩大峭壁', '榕樹溪谷']),
-  area('rain-tree', '欒樹林', 'magpie', 5.2, -1.6, 3.8, 3.6, 'canopy', ['koelreuteria', 'elaeocarpus', 'camphor', 'cherry'], ['杜英林帶', '欒樹雙層高台', '山櫻林谷']),
-  area('rain-pool', '雨水池', 'frog', 3.5, 4.8, 3.65, 3.45, 'pond', ['alpinia', 'pittosporum', 'lagerstroemia', 'elaeocarpus'], ['海桐溪岸', '九芎濕地林', '連通淺水灣']),
-  area('dune', '濱丘草地', 'hare', -2.3, 4.7, 3.65, 3.45, 'grass', ['pittosporum', 'alpinia', 'cherry', 'lagerstroemia'], ['月桃風坡', '雙峰沙丘', '長草藏身谷']),
-  area('log-valley', '土坡谷', 'pangolin', -5.5, 0.45, 3.9, 3.3, 'valley', ['zanthoxylum', 'lagerstroemia', 'camphor', 'alpinia'], ['九芎谷林', '赤土洞穴崖', '土丘溪谷']),
-  area('fern-ridge', '月桃林', 'civet', 1.7, -6.1, 4.1, 3.55, 'fruit', ['alpinia', 'fig', 'elaeocarpus', 'camphor'], ['雀榕大樹林', '果樹山頭', '雙層溪谷']),
-  area('ridge', '石虎台地', 'leopardcat', -6.7, -4.1, 4.05, 3.35, 'ridge', ['lagerstroemia', 'pittosporum', 'elaeocarpus', 'zanthoxylum'], ['巨岩與海桐林緣', '西側層岩峭壁', '台地岩泉']),
-  area('cloud-forest', '霧嶺山林', 'bear', -1.85, -10.15, 4.3, 3.7, 'mountain', ['oak', 'camphor', 'zanthoxylum', 'lagerstroemia'], ['樟樹登山林', '霧嶺第二山頭', '山頭雙泉林']),
-  area('spring-creek', '高山溪谷', 'salmon', 5.2, -9.6, 4.3, 3.5, 'stream', ['oak', 'elaeocarpus', 'camphor', 'cherry'], ['杜英溪岸林', '峽谷巨石群', '山櫻深潭']),
-  area('turtle-shore', '潮間沙灣', 'turtle', 6, 8, 4.0, 3.6, 'beach', ['pittosporum', 'alpinia', 'fig', 'camphor'], ['草沙交界長岸', '外伸弧形沙嘴', '雙灣沿岸林']),
-  area('deep-water', '東部深水海溝', 'whale', 15, -2, 7, 10, 'ocean', [], ['深海藍流', '外海海溝', '交會湧升流']),
+  area('foothill', '淺山林緣', 'muntjac', 'meadow', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩大峭壁', '榕樹溪谷']),
+  area('rain-tree', '欒樹林', 'magpie', 'canopy', ['koelreuteria', 'elaeocarpus', 'camphor', 'cherry'], ['杜英林帶', '欒樹雙層高台', '山櫻林谷']),
+  area('rain-pool', '雨水池', 'frog', 'pond', ['alpinia', 'pittosporum', 'lagerstroemia', 'elaeocarpus'], ['海桐溪岸', '九芎濕地林', '連通淺水灣']),
+  area('dune', '濱丘草地', 'hare', 'grass', ['pittosporum', 'alpinia', 'cherry', 'lagerstroemia'], ['月桃風坡', '雙峰沙丘', '長草藏身谷']),
+  area('log-valley', '土坡谷', 'pangolin', 'valley', ['zanthoxylum', 'lagerstroemia', 'camphor', 'alpinia'], ['九芎谷林', '赤土洞穴崖', '土丘溪谷']),
+  area('fern-ridge', '月桃林', 'civet', 'fruit', ['alpinia', 'fig', 'elaeocarpus', 'camphor'], ['雀榕大樹林', '果樹山頭', '雙層溪谷']),
+  area('ridge', '石虎台地', 'leopardcat', 'ridge', ['lagerstroemia', 'pittosporum', 'elaeocarpus', 'zanthoxylum'], ['巨岩與海桐林緣', '西側層岩峭壁', '台地岩泉']),
+  area('cloud-forest', '霧嶺山林', 'bear', 'mountain', ['oak', 'camphor', 'zanthoxylum', 'lagerstroemia'], ['樟樹登山林', '霧嶺第二山頭', '山頭雙泉林']),
+  area('spring-creek', '高山溪谷', 'salmon', 'stream', ['oak', 'elaeocarpus', 'camphor', 'cherry'], ['杜英溪岸林', '峽谷巨石群', '山櫻深潭']),
+  area('turtle-shore', '潮間沙灣', 'turtle', 'beach', ['pittosporum', 'alpinia', 'fig', 'camphor'], ['草沙交界長岸', '外伸弧形沙嘴', '雙灣沿岸林']),
+  area('deep-water', '東部深水海溝', 'whale', 'ocean', [], ['深海藍流', '外海海溝', '交會湧升流']),
 ];
 
-export const SPOONBILL_LAGOON = area('spoonbill-lagoon', '黑面琵鷺潟湖', null, 24.5, 15, 8, 5, 'lagoon', [], []);
+export const SPOONBILL_LAGOON = area('spoonbill-lagoon', '黑面琵鷺潟湖', null, 'lagoon', [], []);
+// Roughly where each habitat stands on the map of Taiwan, shown with its name.
+export const REGIONS = {
+  'foothill': '臺中、南投的淺山',
+  'rain-tree': '中央山脈東側山麓',
+  'rain-pool': '南投的低海拔山區',
+  'dune': '雲林、嘉義的海岸草地',
+  'log-valley': '臺東的低山',
+  'fern-ridge': '高雄、屏東的淺山',
+  'ridge': '苗栗、臺中的淺山',
+  'cloud-forest': '玉山一帶的山林',
+  'spring-creek': '雪山山區的溪流',
+  'turtle-shore': '蘭嶼的沙灘',
+  'deep-water': '花蓮外海',
+  'spoonbill-lagoon': '臺南的潟湖',
+};
+// Land kept free on purpose: it stays blank paper until a later update brings species here.
+export const UNSURVEYED = [
+  // `label` is a spot in the sea beside the land, so the name never covers the coast it belongs to.
+  { id: 'north', name: '北海岸', longitude: 121.53, latitude: 25.17, label: [120.74, 25.14] },
+  { id: 'south', name: '恆春半島', longitude: 120.80, latitude: 22.06, label: [121.24, 21.99] },
+  { id: 'green-island', name: '綠島', longitude: 121.50, latitude: 22.69, label: [121.52, 22.42] },
+];
+
+// What each habitat is best at, so choosing the next one is a real choice. `effect` changes only that habitat.
+export const TRAITS = {
+  foothill: { tag: '樣樣平均', text: '樣樣平均，適合剛開始的調查員', effect: {} },
+  'rain-tree': { tag: '愛心 +30%', text: '藍鵲一家熱鬧，每顆愛心多 30%', effect: { hearts: 130 } },
+  'rain-pool': { tag: '生命力 +20%', text: '水邊草木長得快，生命力多 20%，還會打開潟湖', effect: { energy: 120 } },
+  dune: { tag: '棲地省 20%', text: '砂地好整理，照顧棲地便宜 20%', effect: { land: 80 } },
+  'log-valley': { tag: '動物省 20%', text: '土坡鬆軟、蟻窩多，照顧動物便宜 20%', effect: { care: 80 } },
+  'fern-ridge': { tag: '愛心 +30%', text: '果樹引來更多動靜，每顆愛心多 30%', effect: { hearts: 130 } },
+  ridge: { tag: '棲地省 20%', text: '淺山地勢平緩，照顧棲地便宜 20%', effect: { land: 80 } },
+  'cloud-forest': { tag: '生命力 +20%', text: '森林最茂密，生命力多 20%，還會遇見紫斑蝶', effect: { energy: 120 } },
+  'spring-creek': { tag: '生命力 +20%', text: '溪水帶來養分，生命力多 20%', effect: { energy: 120 } },
+  'turtle-shore': { tag: '愛心 +30%', text: '小海龜一批批孵化，每顆愛心多 30%', effect: { hearts: 130 } },
+  'deep-water': { tag: '棲地省 20%', text: '調查船熟悉這條航線，照顧棲地便宜 20%', effect: { land: 80 } },
+};
 
 export const getAnimal = id => ANIMALS.find(animal => animal.id === id);
 export const getPlant = id => PLANTS.find(plant => plant.id === id);

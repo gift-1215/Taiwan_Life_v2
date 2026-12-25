@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { HOME_TILT, HOME_YAW } from '../src/camera.js';
 import assert from 'node:assert/strict';
 import { Box3, Group, Matrix4, Ray, Vector3 } from 'three';
 import { ISLAND_AREAS, SEA_LEVEL, createIslandSurface, islandField } from '../src/landscape.js';
@@ -84,7 +85,7 @@ test('原始和大升級棲地都能完成挖洞、成熟蟻窩、狩獵、上�
     for(const [id,behaviors] of needs){
       for(const key of behaviors)assert.ok(seen.get(id)?.has(key),`stage ${stage}: ${id} should show ${key}`);
     }
-    assert.ok(height.get('bear')>8.25,'the bear reaches the high forest');
+    assert.ok(height.get('bear')>7.0,'the bear climbs the ramp to the high forest');
     assert.ok(hatchlings.has('hatch')&&hatchlings.has('rush'));
     for(const detail of ['frog-swim','grab','chase']) assert.ok(seenPoses.has(detail),detail);
     for(const id of ['turtle','whale']) assert.deepEqual(positions.get(id),{left:true,right:true},id);
@@ -130,8 +131,8 @@ test('圓翅紫斑蝶以小型個體群飛，前後受兩道山肩遮蔽',()=>{
   for(const stage of [0,3]){
     const areas=ISLAND_AREAS.slice(0,ISLAND_AREAS.findIndex(area=>area.id==='turtle-shore')).map(area=>({...area,stage}));
     const {profile}=islandField(areas), mountain=areas.find(area=>area.id==='cloud-forest');
-    const yaw=.48, tilt=Math.PI/6, forward=new Vector3(Math.sin(yaw),Math.tan(tilt),Math.cos(yaw));
-    const pass=purplePassage(), extent={minX:-42,maxX:35,minZ:-55,maxZ:26};
+    const yaw=HOME_YAW, tilt=HOME_TILT, forward=new Vector3(Math.sin(yaw),Math.tan(tilt),Math.cos(yaw));
+    const pass=purplePassage(), extent={minX:-60,maxX:55,minZ:-95,maxZ:85};
     const body=pass.flock.children.at(-1), matrix=new Matrix4();
     for(const [time,hidden] of [[0,true],[.49,false],[.999,true]]){
       pass.update(time,extent,mountain,profile,yaw,tilt,false);
@@ -157,7 +158,7 @@ test('主視角看白鼻心的覓食樹時不會透過欒樹林', () => {
   const canopy=terrainAir(...layouts[1]).map(box=>new Box3(
     new Vector3(box.minX,box.minY,box.minZ),new Vector3(box.maxX,box.maxY,box.maxZ),
   ));
-  const view=new Vector3(Math.sin(.48)*Math.cos(Math.PI/6),.5,Math.cos(.48)*Math.cos(Math.PI/6));
+  const view=new Vector3(Math.sin(HOME_YAW)*Math.cos(HOME_TILT),Math.sin(HOME_TILT),Math.cos(HOME_YAW)*Math.cos(HOME_TILT));
   const known=scene.scenery.get('fern-ridge'),area=known.terrain;
   const feeding=known.space.interest.filter(site=>site.kind==='fruit-tree');
   assert.ok(feeding.length>=4);
@@ -171,13 +172,13 @@ test('石虎台地頂面有足夠的活動區，在主視角下看得見',()=>{
   for(const stage of [0,3]){
     const {layouts,scene}=fixture(stage);
     const area=scene.scenery.get('ridge'), {terrain,space}=area;
-    const watch=new Vector3(Math.sin(.48)*Math.cos(Math.PI/6),.5,Math.cos(.48)*Math.cos(Math.PI/6));
+    const watch=new Vector3(Math.sin(HOME_YAW)*Math.cos(HOME_TILT),Math.sin(HOME_TILT),Math.cos(HOME_YAW)*Math.cos(HOME_TILT));
     const solids=layouts.flatMap(parts=>terrainAir(...parts)).map(box=>new Box3(
       new Vector3(box.minX,box.minY,box.minZ),new Vector3(box.maxX,box.maxY,box.maxZ)));
     const clearing=space.nodes.filter(({point})=>Math.abs(point.x)<6 && point.z>0 && point.z<6);
     const visible=clearing.filter(({point})=>{
       const x=terrain.x+point.x,z=terrain.z+point.z,y=scene.landUnder(x,z);
-      assert.ok(y>5.30 && y<6.4);
+      assert.ok(y>5.30 && y<6.9);
       const eye=new Vector3(x,y+.56,z), ray=new Ray(eye,watch);
       if(solids.some(box=>ray.intersectsBox(box))) return false;
       for(let t=.5;t<23;t+=.5){

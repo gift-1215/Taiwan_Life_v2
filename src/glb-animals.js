@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { attachBodyColliders } from './collision.js';
 
@@ -50,6 +51,17 @@ const REST_HEIGHTS = {
   spoonbill: 0.0,
 };
 
+// How each animal folds its legs to lie down, in radians for [front upper, front lower, hind upper, hind lower].
+// Deer tuck the knees forward and the shins back; cats and civets lay the forearms out in front.
+const LYING = {
+  muntjac: [-1.30, 2.75, -1.20, 2.55],
+  leopardcat: [1.05, -2.50, -1.15, 2.45],
+  civet: [1.05, -2.50, -1.15, 2.45],
+  // Short legs in one piece, spread under a body that lies on the ground.
+  pangolin: [-1.15, 0, -1.10, 0],
+  hare: [1.05, -2.50, -1.15, 2.45],
+};
+
 const cache = new Map();
 let preloadPromise = null;
 
@@ -60,10 +72,9 @@ export function preloadAnimalModels() {
   preloadPromise = Promise.all(
     ANIMAL_IDS.map(id => new Promise(resolve => {
       loader.load(
-        `${base}models/${id}.glb`,
+        globalThis.TAIWAN_LIFE_MODELS?.[id] ?? `${base}models/${id}.glb`,
         gltf => {
-          normalizeMaterials(gltf.scene);
-          cache.set(id, gltf);
+          addAnimalModel(id, gltf);
           resolve(true);
         },
         undefined,
@@ -77,14 +88,47 @@ export function preloadAnimalModels() {
   return preloadPromise;
 }
 
+export function addAnimalModel(id, gltf) {
+  normalizeMaterials(gltf.scene);
+  cache.set(id, gltf);
+}
+
 export function hasGlbAnimal(id) {
   return cache.has(id);
 }
 
+// A model has a material for every claw, eyelid and hoof. Parts in one plain colour become a single mesh
+// with the colours stored on its corners, so an animal takes a few draw calls instead of twenty.
+function mergePlainParts(scene) {
+  const groups = new Map();
+  scene.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || Array.isArray(mesh.material) || mesh.material.map || mesh.material.transparent) return;
+    if (!groups.has(mesh.skeleton)) groups.set(mesh.skeleton, []);
+    groups.get(mesh.skeleton).push(mesh);
+  });
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map(({ geometry: source, material }) => {
+      const geometry = source.clone(), count = geometry.getAttribute('position').count, { r, g, b } = material.color;
+      for (const name of Object.keys(geometry.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) geometry.deleteAttribute(name);
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3));
+      return geometry;
+    });
+    const geometry = mergeGeometries(parts);
+    if (!geometry) continue;
+    const [first] = meshes;
+    first.geometry = geometry;
+    first.material = new THREE.MeshStandardMaterial({ name: 'plain', vertexColors: true, roughness: .55, side: first.material.side });
+    for (const mesh of meshes.slice(1)) mesh.removeFromParent();
+  }
+}
+
 function normalizeMaterials(scene) {
+  mergePlainParts(scene);
   scene.traverse(obj => {
     if (!obj.isMesh) return;
-    obj.castShadow = true;
+    // The sun's shadow map is drawn once for things that stand still; animals carry their own soft shadow.
+    obj.castShadow = false;
     obj.receiveShadow = true;
     obj.frustumCulled = false;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -124,7 +168,7 @@ export function createGlbAnimal(id, index = 0) {
   const tmpQ = new THREE.Quaternion();
   cloned.traverse(obj => {
     if (obj.isMesh) {
-      obj.castShadow = true;
+      obj.castShadow = false;
       obj.receiveShadow = true;
       obj.frustumCulled = false;
     }
@@ -163,7 +207,8 @@ export function createGlbAnimal(id, index = 0) {
     ears: [],
     bones,
     spreadMorphs,
-    restHeight: REST_HEIGHTS[id] ?? 0.09,
+    restHeight: (LYING[id] && bellyHeight(cloned, id)) ?? REST_HEIGHTS[id] ?? 0.09,
+    trunk: LYING[id] ? bellyHeight(cloned, id) : id === 'bear' ? SIT_HIPS.y * .8 : null,
     rearAmount: 0,
     seedOffset: index * 1.73,
   };
@@ -187,6 +232,21 @@ const gesture = (time, begin, peak, decay, end) => ramp(time, begin, peak) * (1 
  *  - yaw   (+Y): +yaw turns toward animal's left (+X); -yaw turns toward animal's right (-X)
  *  - roll  (+Z): +roll lifts left side / dips right side (counter-clockwise looking from +Z)
  */
+const SIT_LEAN = .88, SIT_HIPS = { y: .62, z: -.52 }, SIT_HEIGHT = .30;
+const TRUNK = /^(root|body|hips|pelvis|spine|spine_mid|chest|belly)/i, bellies = new Map();
+// How far the trunk hangs above the ground when the animal stands: the distance it sinks to lie down.
+function bellyHeight(root, id) {
+  if (bellies.has(id)) return bellies.get(id);
+  let lowest = Infinity;
+  root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes, names = mesh.skeleton.bones.map(bone => TRUNK.test(bone.name));
+    for (let i = 0; i < position.count; i++) if (skinWeight.getX(i) > .72 && names[skinIndex.getX(i)]) lowest = Math.min(lowest, position.getY(i));
+  });
+  bellies.set(id, Number.isFinite(lowest) ? Math.max(0, lowest) : null);
+  return bellies.get(id);
+}
+
 function rotBoneModel(bones, name, pitch = 0, yaw = 0, roll = 0, scaleX = 1, scaleY = 1, scaleZ = 1) {
   const entry = bones.get(name);
   if (!entry) return;
@@ -568,6 +628,13 @@ export function poseGlbAnimal(
   const bob = stroll ? Math.abs(Math.sin(step)) * (isHare ? 0.05 : isBear ? 0.036 : 0.026) * pace : 0;
   body.position.y = -rig.restHeight * rest + bob - (isStalk ? 0.085 : 0) - (isHiss ? 0.04 * alert : 0);
 
+  if (isBear && rest > .001) {
+    // Sitting on its haunches: the back tips up around the hips and the hind legs reach forward.
+    const lean = SIT_LEAN * rest, { y, z } = SIT_HIPS;
+    body.rotation.x = -lean;
+    body.position.y = SIT_HEIGHT * rest + y * (1 - rest) - (y * Math.cos(lean) + z * Math.sin(lean));
+    body.position.z = z - (z * Math.cos(lean) - y * Math.sin(lean));
+  }
   if (stroll) {
     // Subtle shoulder/hip sway during walking
     body.rotation.z = Math.sin(step) * (isBear ? 0.052 : isPangolin ? 0.065 : isCat ? 0.018 : 0.026) * pace;
@@ -613,31 +680,35 @@ export function poseGlbAnimal(
   const groomSwing = grooming ? -0.82 + Math.sin(elapsed * 8.5) * 0.18 : 0;
 
   // Resting fold: forelegs tuck forward-under (-pitch upper, +pitch lower); hind legs fold forward (-pitch upper, +pitch lower)
+  const lying = LYING[id];
   const restF = 0.65 * rest;
   const restB = -0.62 * rest;
+  const [foldF, foldFL, foldB, foldBL] = isBear ? [.62 * rest, -.22 * rest, -.62 * rest, .30 * rest]
+    : lying ? lying.map(angle => angle * rest) : [-restF, restF * 1.45, restB, -restB * 1.35];
   const stalkBend = isStalk ? 0.26 : 0;
 
   // 2-segment legs (muntjac, bear, leopardcat, civet, hare hindlegs)
-  rotBoneModel(bones, 'leg_f_upper_l', fl.hipPitch - restF - stalkBend + digL, 0, 0);
-  rotBoneModel(bones, 'leg_f_upper_r', fr.hipPitch - restF - stalkBend + digR, 0, 0);
-  rotBoneModel(bones, 'leg_f_lower_l', fl.kneePitch + restF * 1.45 + stalkBend * 1.3, 0, 0);
-  rotBoneModel(bones, 'leg_f_lower_r', fr.kneePitch + restF * 1.45 + stalkBend * 1.3, 0, 0);
+  rotBoneModel(bones, 'leg_f_upper_l', fl.hipPitch + foldF - stalkBend + digL, 0, 0);
+  rotBoneModel(bones, 'leg_f_upper_r', fr.hipPitch + foldF - stalkBend + digR, 0, 0);
+  rotBoneModel(bones, 'leg_f_lower_l', fl.kneePitch + foldFL + stalkBend * 1.3, 0, 0);
+  rotBoneModel(bones, 'leg_f_lower_r', fr.kneePitch + foldFL + stalkBend * 1.3, 0, 0);
 
-  rotBoneModel(bones, 'leg_b_upper_l', bl.hipPitch + restB - stalkBend, 0, 0);
-  rotBoneModel(bones, 'leg_b_upper_r', br.hipPitch + restB - stalkBend, 0, 0);
-  rotBoneModel(bones, 'leg_b_lower_l', bl.kneePitch - restB * 1.35 + stalkBend * 1.1, 0, 0);
-  rotBoneModel(bones, 'leg_b_lower_r', br.kneePitch - restB * 1.35 + stalkBend * 1.1, 0, 0);
+  rotBoneModel(bones, 'leg_b_upper_l', bl.hipPitch + foldB - stalkBend, 0, 0);
+  rotBoneModel(bones, 'leg_b_upper_r', br.hipPitch + foldB - stalkBend, 0, 0);
+  rotBoneModel(bones, 'leg_b_lower_l', bl.kneePitch + foldBL + stalkBend * 1.1, 0, 0);
+  rotBoneModel(bones, 'leg_b_lower_r', br.kneePitch + foldBL + stalkBend * 1.1, 0, 0);
 
   // Single-segment legs (pangolin, hare forelegs) & hare hind paws
-  rotBoneModel(bones, 'leg_f_l', fl.hipPitch - restF + digL + groomSwing, 0, 0);
-  rotBoneModel(bones, 'leg_f_r', fr.hipPitch - restF + digR + groomSwing, 0, 0);
-  rotBoneModel(bones, 'leg_b_l', bl.hipPitch + restB, 0, 0);
-  rotBoneModel(bones, 'leg_b_r', br.hipPitch + restB, 0, 0);
+  const plainF = isPangolin ? foldF : -restF, plainB = isPangolin ? foldB : restB;
+  rotBoneModel(bones, 'leg_f_l', fl.hipPitch + plainF + digL + groomSwing, 0, 0);
+  rotBoneModel(bones, 'leg_f_r', fr.hipPitch + plainF + digR + groomSwing, 0, 0);
+  rotBoneModel(bones, 'leg_b_l', bl.hipPitch + plainB, 0, 0);
+  rotBoneModel(bones, 'leg_b_r', br.hipPitch + plainB, 0, 0);
   rotBoneModel(bones, 'leg_b_paw_l', bl.kneePitch * 0.7 - restB * 0.5, 0, 0);
   rotBoneModel(bones, 'leg_b_paw_r', br.kneePitch * 0.7 - restB * 0.5, 0, 0);
 
   // --- Neck & Head in model space (+pitch = nose DOWN, -pitch = nose UP!) ---
-  let headPitch = 0.22 * rest + breathe + (stroll ? Math.sin(step * 0.5) * 0.045 * pace : 0);
+  let headPitch = (isBear ? .62 : isPangolin ? -.40 : lying ? .10 : 0.22) * rest + breathe + (stroll ? Math.sin(step * 0.5) * 0.045 * pace : 0);
   let headYaw = Math.sin(elapsed * 1.15 + (rig.seedOffset ?? 0)) * 0.20 * (1 - alert)
     + clamp(rig.turnRate * 0.18, -0.32, 0.32);
   let headRoll = 0;
@@ -696,7 +767,8 @@ export function poseGlbAnimal(
     if (!bones.has(bName)) continue;
     const wag = Math.sin(elapsed * tFreq - i * 0.7) * tAmp * (stroll ? 1.15 : 0.7);
     const lift = isCat && isHiss ? 0.25 * alert : Math.sin(elapsed * tFreq * 0.7 - i) * 0.05;
-    rotBoneModel(bones, bName, lift, wag + turnTrail * (0.35 + i * 0.2), 0);
+    // A sleeping pangolin lays its tail around its side.
+    rotBoneModel(bones, bName, lift * (1 - rest * .8), wag * (1 - rest * .7) + turnTrail * (0.35 + i * 0.2) + (isPangolin ? .52 * rest : 0), 0);
   }
   if (isMuntjac && bones.has('tail')) {
     // Muntjac flashes its white-underside tail UP (+pitch lifts -Z tail toward +Y) when trotting or startled!

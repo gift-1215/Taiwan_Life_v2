@@ -132,10 +132,12 @@ test('潟湖小動物持續出現，琵鷺落地收翅並在水面掃食',()=>{
   const visit=scene.state.lagoon.visit;
   assert.equal(wetland.locals.length,12);
   const travel=new Map(), submersions=new Set();
-  for(let frame=0;frame<640;frame++){
+  // 每隻琵鷺依自己的行程輪流覓食、理羽、休息；一輪約 45 秒，要看完一輪才知道每隻都會掃食。
+  for(let frame=0;frame<860;frame++){
     const age=frame*.077;
     const positions=wetland.locals.map(animal=>animal.model.position.clone());
     wetland.update(age*1000,age,visit,false,scene.collisions,new Map());
+    for(const actor of wetland.actors) assert.ok(actor.behavior.title&&actor.behavior.note,`${actor.id} ${actor.behavior.key} has a name`);
     for(const [index,actor] of wetland.locals.entries()){
       assert.ok(actor.model.visible);
       const step=positions[index].distanceTo(actor.model.position);
@@ -167,6 +169,6 @@ test('潟湖小動物持續出現，琵鷺落地收翅並在水面掃食',()=>{
     const box=bird.wings.reduce((bounds,{wing})=>bounds.expandByObject(wing),new Box3());
     return box.max.x-box.min.x;
   };
-  const flying=Math.max(...Array.from({length:12},(_,i)=>wingspan(4+i*.052))), wading=wingspan(25);
+  const flying=Math.max(...Array.from({length:12},(_,i)=>wingspan(4+i*.052))), wading=Math.min(...Array.from({length:24},(_,i)=>wingspan(22+i*2)));
   assert.ok(flying>1.6 && wading<1 && wading/flying<.60, `wingspan in flight ${flying}, wingspan while wading ${wading}`);
 });

@@ -1,32 +1,35 @@
 import * as THREE from 'three';
-import { getAnimal } from './data.js';
-import { FIELD_HEART_MS, HABITAT_MILESTONES, islandTime, residentCount, terrainStage } from './game.js';
+import { UNSURVEYED, getAnimal } from './data.js';
+import { FIELD_HEART_MS, HABITAT_MILESTONES, WILD_TREES, islandTime, residentCount, terrainStage } from './game.js';
 import { IslandWildlife } from './ecosystem.js';
 import { whaleCurrent } from './marine.js';
 import { attachBodyColliders, bodiesOverlap, IslandCollisions, readBody, rememberPose, restorePose, sweepBody } from './collision.js';
 import { SpoonbillWetland } from './wetland.js';
+import { fiddlerCrab, mudskipper, spoonbillModel } from './wetland-models.js';
 import { messageBottle, purplePassage } from './coast-events.js';
 import { discoveryEffect, glimmerTexture } from './effects.js';
-import { animalModel, groundFeet, plantModel, poseAnimal } from './models.js';
+import { preloadAnimalModels } from './glb-animals.js';
+import { CANOPY_SUBJECTS, animalModel, canopyView, groundFeet, plantModel, poseAnimal } from './models.js';
 import { bodyRoom, directVisit, gaitFor, hoofContact, roamingPose, roamingSpace, roamingTrack, updateRoamingSpace } from './roaming.js';
-import { ISLAND_AREAS, LAND_SCALE, SEA_LEVEL, createIslandSurface, islandField } from './landscape.js';
-import { createTerrain, makeLitter, oceanSurface, setCanopyDetail, setGrassDetail, terrainAir, terrainFeature, terrainInterest, terrainObstacles, terrainSolids } from './terrain.js';
+import { HOME_TILT, HOME_YAW, ZOOM_RANGE, cameraDistance, clearTilt, fitView, lens, portraitYaw } from './camera.js';
+import { ISLAND_AREAS, ISLAND_BOUNDS, LAND_SCALE, OUTLINE, SEA_LEVEL, boundaryDistance, createIslandSurface, islandField, mapPoint } from './landscape.js';
+import { createTerrain, makeLitter, oceanSurface, setCanopyDetail, setGrassDetail, skyDome, wilderness, terrainAir, terrainFeature, terrainInterest, terrainObstacles, terrainSolids } from './terrain.js';
 import { makeRiver } from './river.js';
 import { RIVER_START, SALMON_HABITAT, WATERFALL, riverAt } from './river-course.js';
 
-const HOME_YAW = .48;
-const HOME_TILT = Math.PI / 6;
 const TAU = Math.PI * 2;
 const PHOTO_WIDTH = 580, PHOTO_HEIGHT = 440;
 const clamp = THREE.MathUtils.clamp;
+// A portrait looks down on its subject no more steeply than this.
+const PORTRAIT_TILT = .38, PORTRAIT_STEEPEST = .82;
 const times = {
-  // Warm ground bounce instead of grey-blue, so shaded sides stay colourful.
-  day: { sky: '#f4fbff', earth: '#e2d6b6', sun: '#fff3d8', power: 2.55, ambient: 1.38, water: ['#74ced0', '#b0e8ce', '#38abc5', '#f9fff0'] },
-  dusk: { sky: '#f3e8f4', earth: '#dcc2ae', sun: '#ffd3a0', power: 2.25, ambient: 1.42, water: ['#9ccbd8', '#d1e3c3', '#719cc5', '#ffefce'] },
-  night: { sky: '#cfdcff', earth: '#9fa9c8', sun: '#cfe2ff', power: 1.45, ambient: 1.55, water: ['#81bbc7', '#b0d6ca', '#608bad', '#d7eeed'] },
-  dawn: { sky: '#f6f6ff', earth: '#e4d2bc', sun: '#ffe2bd', power: 2.25, ambient: 1.45, water: ['#94d6cd', '#c0eacb', '#60b6cc', '#fff0d6'] },
+  // `sky` and `earth` light the ground from above and below; `horizon` and `zenith` are what is seen.
+  day: { sky: '#f4fbff', earth: '#d9cba6', sun: '#fff3d8', power: 2.35, ambient: 1.55, water: ['#5fd0cf', '#8fe3d6', '#3bb7c8', '#ffffff'], horizon: '#cfeef2', zenith: '#7fcdf0' },
+  dusk: { sky: '#ffe9dc', earth: '#dcb49c', sun: '#ffc48c', power: 2.25, ambient: 1.50, water: ['#7cc3cf', '#b9d9c8', '#5a9fc0', '#fff1dc'], horizon: '#ffdcc0', zenith: '#8fb4dc' },
+  night: { sky: '#b9ccff', earth: '#8f9cc4', sun: '#c3d6ff', power: 1.25, ambient: 1.45, water: ['#4f8fb0', '#78b2bd', '#356f98', '#d6e8f2'], horizon: '#7c9ac4', zenith: '#33508a' },
+  dawn: { sky: '#fff3ee', earth: '#e2cdb2', sun: '#ffdcb0', power: 2.20, ambient: 1.52, water: ['#76cfd0', '#aee4d2', '#52b2c6', '#fff6e6'], horizon: '#ffe8d4', zenith: '#9ad0ea' },
 };
-const waterColors = ['tide', 'lightWater', 'openWater', 'highlight'];
+const waterColors = ['tide', 'lightWater', 'openWater', 'highlight', 'horizon'];
 const markerHeight = { muntjac: 1.36, magpie: .73, salmon:.44, frog: .48, hare: .94, pangolin: .59, civet: .84, leopardcat: .85, bear: 1.7, turtle: .77, whale: 2.85, spoonbill: 1.48, mudskipper: .44, fiddlercrab: .38 };
 const touchReactions = {
   muntjac:{ seconds:1.72, windup:.22, idle:'muntjac-alert', move:'trot', speed:2.12, range:2.38 },
@@ -60,7 +63,8 @@ export class IslandScene {
     this.state = state;
     this.callbacks = callbacks;
     this.world = new THREE.Scene();
-    this.camera = new THREE.OrthographicCamera(-6, 6, 6, -6, .1, 320);
+    this.camera = new THREE.PerspectiveCamera(34, 1.5, 1, 2600);
+    this.world.fog = new THREE.Fog('#cfeef2', 200, 1200);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor('#8ec8ca');
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
@@ -75,9 +79,11 @@ export class IslandScene {
     this.surface = createIslandSurface(); this.world.add(this.surface.mesh);
     this.collisions = new IslandCollisions(this.surface.height);
     this.water = oceanSurface(this.surface.shore); this.world.add(this.water);
+    this.sky = skyDome(); this.world.add(this.sky);
+    this.wild = wilderness(); this.world.add(this.wild.group);
     this.ambient = new THREE.HemisphereLight(); this.world.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(); this.sun.position.set(-8, 11, 6); this.world.add(this.sun);
-    const fill = new THREE.DirectionalLight('#cce7ed', .53); fill.position.set(6, 5, -7); this.world.add(fill);
+    this.sun = new THREE.DirectionalLight(); this.sun.position.set(-91, 125, 68); this.world.add(this.sun);
+    this.castShadows();
     this.scenery = new Map(); this.residents = new Map(); this.tweens = []; this.effects = [];
     this.motionSeed = Math.floor(Math.random() * 0x1_0000_0000);
     this.subjects = new THREE.Group(); this.world.add(this.subjects);
@@ -90,7 +96,8 @@ export class IslandScene {
     this.glimmer = glimmerTexture();
     this.center = new THREE.Vector3(0, 0, 0); this.target = this.center.clone(); this.lastFrame = performance.now();
     this.zoom = 1; this.viewZoom=1; this.direction = HOME_YAW; this.tilt = HOME_TILT;
-    this.mode = 'home'; this.following = null;
+    this.mode = 'home'; this.following = null; this.companion = null;
+    this.insets = { left: 0, right: 0, top: 0, bottom: 0 }; this.shift = new THREE.Vector2();
     this.age = 0; this.active = true;
     this.setTime(islandTime(Date.now(), state.habitats.foothill?.restoredAt));
     this.sync(); this.bindControls();
@@ -108,18 +115,40 @@ export class IslandScene {
     requestAnimationFrame(this.tick);
   }
 
+  // Land, trees and rocks do not move, so their shadows are drawn once and reused until the island changes.
+  castShadows() {
+    const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    const { shadow } = this.sun, view = shadow.camera;
+    this.sun.castShadow = true;
+    shadow.mapSize.setScalar(small ? 2048 : 4096);
+    shadow.bias = -.0009; shadow.normalBias = .06;
+    view.left = -112; view.right = 112; view.top = 104; view.bottom = -104; view.near = 10; view.far = 330;
+  }
+
+  shadeScenery() {
+    for (const { group } of this.scenery.values()) group.traverse(item => {
+      if (!item.isMesh || item.material.transparent) return;
+      item.castShadow = item.receiveShadow = true;
+    });
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   setTime(time) {
     if (this.time === time) return;
     const first = !this.palette;
     this.time = time;
-    const { sky, earth, sun, water, power, ambient } = times[time];
-    this.palette = { colors: [sky, earth, sun, ...water].map(value => new THREE.Color(value)), power, ambient };
+    const { sky, earth, sun, water, power, ambient, horizon, zenith } = times[time];
+    this.palette = { colors: [sky, earth, sun, ...water, horizon, horizon, horizon, zenith].map(value => new THREE.Color(value)), power, ambient };
     this.lightChangedAt = performance.now();
     if (first || this.state.settings.reducedMotion) this.updateLight(1);
   }
 
   updateLight(blend) {
-    const lights = [this.ambient.color, this.ambient.groundColor, this.sun.color, ...waterColors.map(key => this.water.material.uniforms[key].value)];
+    const lights = [this.ambient.color, this.ambient.groundColor, this.sun.color, ...waterColors.map(key => this.water.material.uniforms[key].value),
+      this.world.fog.color, this.sky.material.uniforms.horizon.value, this.sky.material.uniforms.zenith.value];
     lights.forEach((color, i) => color.lerp(this.palette.colors[i], blend));
     this.sun.intensity = THREE.MathUtils.lerp(this.sun.intensity, this.palette.power, blend);
     this.ambient.intensity = THREE.MathUtils.lerp(this.ambient.intensity, this.palette.ambient, blend);
@@ -169,6 +198,8 @@ export class IslandScene {
         }
       }
       this.islandExtents=null;
+      this.paintWild();
+      if(this.renderer) this.shadeScenery();
       const layouts=[...this.scenery.values()];
       this.obstacles=layouts.flatMap(({terrain,group,features})=>terrainObstacles(terrain,group,features));
       const air=layouts.flatMap(({terrain,group,features})=>terrainAir(terrain,group,features));
@@ -243,6 +274,20 @@ export class IslandScene {
     this.syncBottle(layoutChanged);
   }
 
+  paintWild() {
+    this.wild?.paint(new Set(this.layoutKey.split('|').map(item=>item.split(':')[0])),this.state.planted,WILD_TREES);
+  }
+
+  // The tree the player has just planted: turn it green and go and see it.
+  showPlanted() {
+    this.paintWild();
+    const site=this.wild.newest;
+    if(!site) return;
+    this.companion=null;
+    this.lookAt(site.x,site.z); this.zoom=.72; this.projectCamera();
+    this.addEffect('discovery',new THREE.Vector3(site.x,site.y+.6,site.z),2.4,performance.now()+350,1900);
+  }
+
   syncLitter(force = false) {
     if (!force && this.state.litter === this.renderedLitter) return;
     this.renderedLitter = this.state.litter;
@@ -314,11 +359,11 @@ export class IslandScene {
   }
 
   isLitterVisible(x,y,z,checkObstacles = true) {
-    // Raymarch along the fixed orthographic home-camera view vector toward the camera.
+    // Follow the line of sight of the ordinary home view from the litter toward the camera.
     const vx=Math.sin(HOME_YAW)*Math.cos(HOME_TILT);
     const vy=Math.sin(HOME_TILT);
     const vz=Math.cos(HOME_YAW)*Math.cos(HOME_TILT);
-    const margin=checkObstacles?.48:.18;
+    const margin=checkObstacles?.40:.14;
     for(let d=.55;d<=34;d+=.65){
       const rx=x+vx*d, ry=y+.20+vy*d, rz=z+vz*d;
       if(this.surface.target(rx,rz)>ry-margin) return false;
@@ -397,41 +442,123 @@ export class IslandScene {
     if (!width || !height) return;
     this.width = width; this.height = height;
     this.renderer.setSize(width, height, false);
+    const wasWhole = this.isOverview(); this.island = null;
     const frameWidth=Math.min(width*.87,Math.max(width-80,width*.70),height*.56*PHOTO_WIDTH/PHOTO_HEIGHT);
     this.photoFrame = { width: frameWidth, height: frameWidth * PHOTO_HEIGHT / PHOTO_WIDTH };
     this.callbacks.onPhotoFrameSize?.(this.photoFrame);
-    this.projectCamera();
+    if (wasWhole) this.overview(); else this.projectCamera();
+  }
+
+  spanAt(zoom) {
+    const ratio = this.width / this.height;
+    return (ratio < 1 ? 10.25 / ratio : 10.8) * LAND_SCALE / zoom;
   }
 
   projectCamera() {
     if (!this.width) return;
-    const ratio = this.width / this.height;
-    const panelZoom = this.mode === 'photo' ? .9 : 1;
-    this.span = (ratio < 1 ? 10.25 / ratio : 10.8) * LAND_SCALE * panelZoom / this.viewZoom;
-    const shiftX = this.panelOpen && this.width >= 760 ? this.span * ratio * .115 : 0;
-    const shiftY = this.panelOpen && this.width < 760 ? -this.span * .175 : 0;
-    this.camera.left = -this.span * ratio / 2 + shiftX; this.camera.right = this.span * ratio / 2 + shiftX;
-    this.camera.top = this.span / 2 + shiftY; this.camera.bottom = -this.span / 2 + shiftY;
+    this.span = this.spanAt(this.viewZoom) * (this.mode === 'photo' ? .9 : 1);
+    const view = lens(this.viewZoom);
+    if (!this.following) this.restTilt = view.tilt;
+    this.distance = cameraDistance(this.span, view.fov);
+    this.camera.fov = THREE.MathUtils.radToDeg(view.fov);
+    this.camera.aspect = this.width / this.height;
+    this.camera.near = Math.max(.12, this.distance * .03);
+    this.camera.far = this.distance * 2 + 2400;
+    // Cards and bars cover part of the canvas; the view shifts so the target sits in the middle of what is left.
+    if (Math.abs(this.shift.x) + Math.abs(this.shift.y) > .5) this.camera.setViewOffset(this.width, this.height, this.shift.x, this.shift.y, this.width, this.height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    const { haze } = this.water.material.uniforms;
+    haze.value.set(this.distance * 1.5 + 70, this.distance * 1.5 + 900);
+    this.world.fog.near = haze.value.x; this.world.fog.far = haze.value.y;
   }
 
-  setPanel(open) { this.panelOpen = open; this.projectCamera(); }
+  // How many pixels at each side of the screen are covered by the interface.
+  setInsets({ left = 0, right = 0, top = 0, bottom = 0 } = {}, immediate = false) {
+    const next = { left, right, top, bottom };
+    if (!immediate && Object.keys(next).every(side => Math.abs(next[side] - this.insets[side]) < 7)) return;
+    const wasWhole = this.isOverview();
+    this.insets = next; this.island = null;
+    if (immediate) { this.shift.copy(this.wantedShift()); this.projectCamera(); }
+    if (wasWhole) this.overview();
+  }
 
-  changeZoom(multiplier) { this.zoom = clamp(this.zoom * multiplier, .25, this.following ? 11.0 : 5.5); this.projectCamera(); }
+  wantedShift() {
+    const { left, right, top, bottom } = this.mode === 'photo' ? {} : this.insets;
+    return new THREE.Vector2(((right ?? 0) - (left ?? 0)) / 2, ((bottom ?? 0) - (top ?? 0)) / 2);
+  }
+
+  // The view that shows the whole of Taiwan, with its labels, between the cards.
+  wholeIsland() {
+    if (this.island) return this.island;
+    const labels = UNSURVEYED.map(({ label }) => [...mapPoint(...label), 48, 40]);
+    // The whales' sea lies off the coast; it counts once they are back, and while they can be chosen.
+    const whales = this.scenery.get('deep-water')?.terrain ?? this.choices?.find(({ id }) => id === 'deep-water');
+    const pad = 12, { left, right, top, bottom } = this.insets;
+    return this.island = fitView([...OUTLINE, ...labels, ...whales ? [[whales.x, whales.z, this.scenery.has('deep-water') ? 50 : 16, 30]] : []],
+      { width: this.width, height: this.height, left: left + pad, right: right + pad, top: top + pad, bottom: bottom + pad }, zoom => this.spanAt(zoom));
+  }
+
+  isOverview() {
+    return !!this.island && this.mode === 'home' && this.zoom === this.island.zoom && this.target.x === this.island.x && this.target.z === this.island.z;
+  }
+
+  changeZoom(multiplier, at = null) {
+    const before = this.zoom;
+    this.zoom = clamp(this.zoom * multiplier, this.farthest(), this.following ? 26 : ZOOM_RANGE[1]);
+    // Zoom toward the pointer: whatever is under it stays there.
+    const point = at && !this.following && !this.companion && this.groundUnder(at);
+    if (point) {
+      const keep = before / this.zoom;
+      this.lookAt(point.x + (this.target.x - point.x) * keep, point.z + (this.target.z - point.z) * keep);
+    }
+    this.projectCamera();
+  }
+
+  // Far enough out to see the whole of Taiwan on this screen, and no farther.
+  farthest() {
+    return this.width ? Math.max(ZOOM_RANGE[0], this.wholeIsland().zoom * .94) : ZOOM_RANGE[0];
+  }
+
+  groundUnder({ x, y }) {
+    this.cursor.set(x / this.width * 2 - 1, 1 - y / this.height * 2);
+    this.ray.setFromCamera(this.cursor, this.camera);
+    const { origin, direction } = this.ray.ray;
+    if (direction.y > -.05) return null;
+    const t = (this.target.y - origin.y) / direction.y;
+    return origin.clone().addScaledVector(direction, t);
+  }
+
+  // Move the view's target over the ground, staying on the island and its near waters.
+  lookAt(x, z) {
+    this.target.x = clamp(x, ISLAND_BOUNDS.minX - 6, ISLAND_BOUNDS.maxX + 24);
+    this.target.z = clamp(z, ISLAND_BOUNDS.minZ - 4, ISLAND_BOUNDS.maxZ + 4);
+    let ground = 0;
+    for (const [dx, dz] of [[0,0],[2.4,0],[-2.4,0],[0,2.4],[0,-2.4]]) ground += Math.max(SEA_LEVEL, this.surface.target(this.target.x + dx, this.target.z + dz));
+    this.target.y = ground / 5 + .3;
+  }
 
   focusArea(id) {
+    this.companion = null;
     const place = this.scenery.get(id)?.terrain;
     if (!place) return;
     const sea=place.style==='ocean', beach=place.style==='beach';
     const stream=place.style==='stream';
-    const z=place.z+(stream?6.85:beach?13.5:.24), x=place.x+(stream?1.1:sea?-10.6:0);
+    const z=place.z+(stream?6.85:beach?7.5:.6), x=place.x+(stream?1.1:sea?-10.6:0);
     const y=stream?(riverAt(RIVER_START).y+riverAt(WATERFALL[1]).y)*.5:this.surface.target(x,z)+.32;
     this.target.set(x,sea?SEA_LEVEL+.28:y,z);
-    this.zoom = stream?1.00:place.style==='lagoon'?1.26:place.style==='ridge'?1.34:sea?.76:1.02;
+    this.zoom = stream?.86:place.style==='lagoon'?1.26:sea?.76:1.06;
+    // Turtles and whales roam far out: look between their place on the map and the nearest of them.
+    if(sea||beach){
+      const swimmers=[...this.residents.values()].filter(resident=>resident.id===place.animal && resident.initialized && resident.model.visible)
+        .map(resident=>resident.model.position).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));
+      if(swimmers.length) this.target.lerp(new THREE.Vector3(swimmers[0].x,this.target.y,swimmers[0].z),beach?.55:.8);
+    }
     this.projectCamera();
   }
 
   focusLandmark(id, stage) {
+    this.companion = null;
     const known=this.scenery.get(id), feature=known?.features[stage-1];
     if(!feature){this.focusArea(id);return;}
     const {terrain}=known;
@@ -453,16 +580,46 @@ export class IslandScene {
     return this.residents.get(key) ?? this.field.guests.find(guest=>guest.key===key) ?? this.wetland?.actors.find(actor=>actor.key===key);
   }
 
+  // The visible animal closest to the middle of the view, optionally of one species.
+  nearestSubject(id = null) {
+    let best = null, distance = Infinity;
+    for (const subject of [...this.residents.values(), ...this.field.guests, ...this.wetlandActors()]) {
+      if (!subject.model.visible || !subject.key || id && subject.id !== id) continue;
+      const gap = this.subjectWorldPos(subject).distanceToSquared(this.center);
+      if (gap < distance) { best = subject.key; distance = gap; }
+    }
+    return best ?? (id ? [...this.residents.values()].find(resident => resident.id === id)?.key : null) ?? null;
+  }
+
+  focusLitter(id) {
+    this.companion = null;
+    const model = this.debris?.get(id)?.model;
+    if (!model) return;
+    this.lookAt(model.position.x, model.position.z);
+    this.zoom = 1.5; this.projectCamera();
+  }
+
+  // Go to an animal and keep it in view while it wanders, until the player moves the map.
+  accompany(key, closeness = .62) {
+    if (!this.subjectByKey(key)) return;
+    this.focusResident(key);
+    // Small animals need a closer look to be seen at all.
+    this.zoom = clamp(Math.max(this.zoom * closeness, this.portraitZoom(this.subjectByKey(key)) * .22), .6, ZOOM_RANGE[1]);
+    this.companion = key;
+    this.projectCamera();
+  }
+
   focusResident(key, highlight = false) {
     const resident = this.subjectByKey(key);
     if (!resident) return;
+    this.companion = null;
     if (resident.guest || resident.initialized) {
       this.target.copy(this.subjectWorldPos(resident));
     } else {
       this.target.copy(this.residentPosition(resident,resident.track.point));
     }
     this.target.y=Math.max(SEA_LEVEL,this.target.y)+(markerHeight[resident.id]??.8)*.42;
-    this.zoom = resident.id==='whale' ? 1.55 : ['mudskipper','fiddlercrab'].includes(resident.id) ? 3.2 : resident.river?2.54:1.95;
+    this.zoom = resident.id==='whale' ? 1.55 : ['mudskipper','fiddlercrab','frog'].includes(resident.id) ? 4.2 : resident.id==='bear' ? 2.2 : 2.9;
     this.projectCamera();
     if (highlight) {
       const start = Math.max(performance.now(), resident.revealAt ?? 0);
@@ -485,17 +642,10 @@ export class IslandScene {
 
   overview() {
     if (this.following) this.follow(null);
-    const regions=[...this.scenery.values()];
-    if (!regions.length) { this.target.set(0,.1,0); return; }
-    if (regions.length===1) { this.focusArea(regions[0].terrain.id); return; }
-    const {minX,maxX,minZ,maxZ}=this.islandExtent();
-    const mountain=this.scenery.get('cloud-forest')?.terrain;
-    const highland=mountain?this.surface.target(mountain.x-3.3,mountain.z-8.3):this.river?riverAt(RIVER_START).y:0;
-    const rise=Math.max(0,highland-9);
-    this.target.set((minX+maxX)/2,1.35+rise*.42,(minZ+maxZ)/2);
-    const width = (maxX-minX)*Math.cos(HOME_YAW)+(maxZ-minZ)*Math.sin(HOME_YAW)*.74;
-    const ratio = this.width/this.height || 1.5;
-    this.zoom=clamp(10.1*LAND_SCALE*Math.max(1,Math.min(ratio,1.30))/(width+rise*.26),.25,.87);
+    this.companion = null;
+    if (!this.width) return;
+    const { x, z, zoom } = this.wholeIsland();
+    this.lookAt(x, z); this.zoom = zoom;
     this.projectCamera();
   }
 
@@ -529,6 +679,7 @@ export class IslandScene {
   }
 
   focusBottle() {
+    this.companion = null;
     if(!this.bottleAnchor) return;
     this.target.copy(this.bottleAnchor);
     this.zoom=1.30; this.projectCamera();
@@ -556,38 +707,53 @@ export class IslandScene {
     }
   }
 
-  setRestorationSite(id) {
-    this.restorationSite=ISLAND_AREAS.find(area=>area.id===id);
+  // The habitats the player may restore next; each gets a marker on the map.
+  setChoices(ids) {
+    if(this.choices && ids.join()===this.choices.map(({id})=>id).join()) return;
+    const wasWhole=this.isOverview();
+    this.choices=ids.map(id=>ISLAND_AREAS.find(area=>area.id===id));
+    this.island=null;
+    if(wasWhole) this.overview();
   }
 
-  restorationPoint() {
-    const site=this.restorationSite;
-    if(!site) return null;
-    return new THREE.Vector3(site.x,Math.max(SEA_LEVEL,this.landUnder(site.x,site.z))+.14,site.z);
+  sitePoint(site, lift = 1.2) {
+    return new THREE.Vector3(site.x,Math.max(SEA_LEVEL,this.landUnder(site.x,site.z))+lift,site.z);
   }
 
-  focusRestoration() {
-    const point=this.restorationPoint();
-    if(!point) return;
-    this.target.copy(point);
-    let shore=null, distance=Infinity;
-    for(const {terrain} of this.scenery.values()){
-      const gap=Math.hypot(point.x-terrain.x,point.z-terrain.z);
-      if(terrain.polygon.length&&gap<distance){shore=terrain;distance=gap;}
-    }
-    if(shore) this.target.lerp(new THREE.Vector3(shore.x,point.y,shore.z),Math.min(.24,7/distance));
-    this.zoom=Math.min(this.zoom,this.width<760?.72:.88);
+  focusSite(id) {
+    this.companion = null;
+    const site=ISLAND_AREAS.find(area=>area.id===id);
+    if(!site) return;
+    if(this.scenery.has(id)){ this.focusArea(id); return; }
+    this.target.copy(this.sitePoint(site,.3));
+    if(site.style==='ocean') this.target.x-=14;
+    this.zoom=this.width<760?.62:.78;
     this.projectCamera();
   }
 
   setMode(mode) {
     if (mode === this.mode) return;
-    if (mode === 'photo') this.homeView = { target: this.target.clone(), zoom: this.zoom };
-    else if (this.homeView) { this.target.copy(this.homeView.target); this.zoom = this.homeView.zoom; this.homeView = null; }
+    const subject = this.following;
     this.following = null;
     this.freeView = null;
     this.container.classList.remove('dragging');
-    this.mode = mode; this.direction = HOME_YAW; this.tilt = HOME_TILT; this.projectCamera();
+    this.mode = mode; this.direction = HOME_YAW; this.tilt = HOME_TILT;
+    if (mode === 'photo') this.homeView = { target: this.target.clone(), zoom: this.zoom, companion: this.companion };
+    else if (this.homeView) {
+      this.target.copy(this.homeView.target); this.zoom = this.homeView.zoom; this.companion = this.homeView.companion; this.homeView = null;
+      // Coming back from a portrait, stay with that animal and the ground around it.
+      if (subject) this.accompany(subject);
+    }
+    this.shift.copy(this.wantedShift()); this.projectCamera();
+  }
+
+  // The zoom at which this animal fills about half of the viewfinder, whatever its size.
+  portraitZoom(subject) {
+    const size = this.visibleBody(subject).getSize(new THREE.Vector3());
+    const length = Math.max(size.y * 1.15, Math.max(size.x, size.z) * .82, .3), ratio = this.width / this.height;
+    const frame = this.photoFrame ? Math.min(this.photoFrame.width / this.width * ratio, this.photoFrame.height / this.height * 1.25) : .5;
+    const span = length / (.50 * frame);
+    return clamp((ratio < 1 ? 10.25 / ratio : 10.8) * LAND_SCALE * .9 / span, .6, 26);
   }
 
   follow(key) {
@@ -595,11 +761,12 @@ export class IslandScene {
     if (key && !this.following) this.freeView = { target: this.target.clone(), zoom: this.zoom };
     this.following = key;
     if (key) {
-      const subject = this.subjectByKey(key), model = subject.model;
-      const id = subject.id ?? model.userData.animal;
-      this.zoom = id==='whale'?2.25:['mudskipper','fiddlercrab'].includes(id)?3.9*LAND_SCALE:2.48*LAND_SCALE;
-      this.center.copy(this.subjectWorldPos(subject));
-      this.center.y += (markerHeight[id]??.8)*.40;
+      const subject = this.subjectByKey(key);
+      // A little too far on purpose: stepping closer until the frame turns green is the photographer's part.
+      this.zoom = this.portraitZoom(subject) * .42;
+      this.visibleBody(subject).getCenter(this.center);
+      this.tilt = PORTRAIT_TILT; this.steered = false; this.viewpointAt = 0;
+      this.chooseViewpoint(subject, true);
     }
     else {
       this.direction = HOME_YAW; this.tilt = HOME_TILT;
@@ -609,20 +776,28 @@ export class IslandScene {
     this.callbacks.onFollow?.(key);
   }
 
+  // Stand where no hill hides the animal and its face can be seen. Only until the player turns the view.
+  chooseViewpoint(subject, first = false) {
+    const height = this.surface.height, reach = Math.min(46, this.distance * (first ? .5 : 1));
+    const best = portraitYaw(this.center, height, this.tilt, subject.model.rotation.y, this.direction, reach);
+    const hidden = clearTilt(this.center, height, this.tilt, this.direction, reach, Math.PI / 2) - this.tilt;
+    if (first) this.direction = this.wantedDirection = best.yaw;
+    else if (hidden > .22) this.wantedDirection = best.yaw;
+  }
+
   pan(dx, dy) {
+    this.companion = null;
     if (this.mode === 'photo' && this.following) {
+      this.steered = true;
       this.direction -= dx * .009;
-      this.tilt = clamp(this.tilt + dy * .006, .18, 1.12);
+      this.tilt = clamp(this.tilt + dy * .006, .16, 1.12);
       return;
     }
     const unitsPerPixel = this.span / this.height;
     const cos = Math.cos(this.direction), sin = Math.sin(this.direction);
-    const limit = 37 * LAND_SCALE;
-    const across = clamp(this.center.x * cos - this.center.z * sin - dx * unitsPerPixel, -limit, limit);
-    // Camera tilt foreshortens ground distance along the screen's vertical axis.
-    const depth = clamp(this.center.x * sin + this.center.z * cos - dy * unitsPerPixel / Math.sin(this.tilt), -limit, limit);
-    this.center.set(across * cos + depth * sin, this.center.y, depth * cos - across * sin);
-    this.target.copy(this.center);
+    const across = -dx * unitsPerPixel, along = -dy * unitsPerPixel / Math.sin(this.tilt);
+    this.lookAt(this.target.x + across * cos + along * sin, this.target.z + along * cos - across * sin);
+    this.center.x = this.target.x; this.center.z = this.target.z;
   }
 
   bindControls() {
@@ -646,7 +821,7 @@ export class IslandScene {
       pointers.set(event.pointerId, point);
       if (pointers.size === 2) {
         const [a, b] = pointers.values(), distance = Math.hypot(a.x - b.x, a.y - b.y);
-        if (previousDistance > 8 && distance > 8) this.changeZoom(distance / previousDistance);
+        if (previousDistance > 8 && distance > 8) this.changeZoom(distance / previousDistance, this.localPoint((a.x + b.x) / 2, (a.y + b.y) / 2));
         previousDistance = distance;
       } else if (pointers.size === 1 && tap) {
         if (!tap.moved && Math.hypot(point.x - tap.x, point.y - tap.y) <= 7) return;
@@ -662,12 +837,17 @@ export class IslandScene {
       }
     };
     this.canvas.addEventListener('pointerup', end); this.canvas.addEventListener('pointercancel', end);
-    this.canvas.addEventListener('wheel', event => { event.preventDefault(); this.changeZoom(Math.exp(-event.deltaY * .0011)); }, { passive: false });
+    this.canvas.addEventListener('wheel', event => { event.preventDefault(); this.changeZoom(Math.exp(-event.deltaY * .0011), this.localPoint(event.clientX, event.clientY)); }, { passive: false });
     this.canvas.addEventListener('keydown', event => {
       const arrows = { ArrowLeft: [55, 0], ArrowRight: [-55, 0], ArrowUp: [0, 55], ArrowDown: [0, -55] };
       if (arrows[event.key]) { event.preventDefault(); this.pan(...arrows[event.key]); }
       if (['+','=','-'].includes(event.key)) { event.preventDefault(); this.changeZoom(event.key==='-'?.86:1.16); }
     });
+  }
+
+  localPoint(clientX, clientY) {
+    const { left, top } = this.canvas.getBoundingClientRect();
+    return { x: clientX - left, y: clientY - top };
   }
 
   pick(event) {
@@ -714,7 +894,11 @@ export class IslandScene {
         if (point.visible && distance < closest) { resident = subject; closest = distance; }
       }
     }
-    if (!resident) return;
+    if (!resident) {
+      if (this.mode === 'home') this.pickGround();
+      return;
+    }
+    if (this.mode === 'home') this.callbacks.onAnimal?.(resident.id, resident.behavior);
     if (this.mode === 'photo') this.follow(this.following === resident.key ? null : resident.key);
     else if(!resident.guest) {
       resident.alertFrom = performance.now();
@@ -725,9 +909,24 @@ export class IslandScene {
     }
   }
 
+  // Walk along the pointer's ray until it meets the land, then report whose ground that is.
+  pickGround() {
+    const { origin, direction } = this.ray.ray, point = new THREE.Vector3();
+    const start = Math.max(0, (24 - origin.y) / direction.y);
+    for (let d = start; d < start + 900; d += .5) {
+      point.copy(origin).addScaledVector(direction, d);
+      if (point.y > Math.max(SEA_LEVEL, this.landUnder(point.x, point.z))) continue;
+      const area = ISLAND_AREAS.find(area => area.polygon.length ? boundaryDistance(area, point.x - area.x, point.z - area.z) > 0
+        : Math.abs(point.x - area.x) < 14 && Math.abs(point.z - area.z) < 24);
+      const land = point.y > SEA_LEVEL + .1 || this.landUnder(point.x, point.z) > SEA_LEVEL + .1;
+      this.callbacks.onGround?.(area?.id ?? null, land);
+      return;
+    }
+  }
+
   project(point) {
     const location = point.clone().project(this.camera);
-    return { x: (location.x + 1) * this.width / 2, y: (1 - location.y) * this.height / 2, visible: Math.abs(location.x) < .91 && Math.abs(location.y) < .86 && Math.abs(location.z) < 1 };
+    return { x: (location.x + 1) * this.width / 2, y: (1 - location.y) * this.height / 2, visible: Math.abs(location.x) < .94 && Math.abs(location.y) < .92 && location.z > -1 && location.z < 1, near: Math.abs(location.x) < 1.1 && Math.abs(location.y) < 1.1 && location.z < 1 };
   }
 
   animalMarker(resident) {
@@ -778,7 +977,7 @@ export class IslandScene {
   }
 
   canOccupy(resident,body,occupied,support,swept) {
-    if(this.collisions.groundLift(body,!!resident.ocean)>.003 || this.collisions.solidHit(body,support,swept)) return false;
+    if(this.collisions.groundLift(body,!!resident.ocean,resident.folded??null)>.003 || this.collisions.solidHit(body,support,swept)) return false;
     for(const [other,volume] of occupied){
       if(other!==resident && other.event?.active!==resident && bodiesOverlap(body,volume,null,.012,swept)) return false;
     }
@@ -851,11 +1050,14 @@ export class IslandScene {
     const rearing=id==='bear' && (behavior==='stand'||behavior==='grab');
     const planting=onLand && (stepping || rearing || ['watch','graze','drink','sniff','muntjac-alert','sniff-up','hiss'].includes(behavior));
     if (planting) groundFeet(model,sole,foot=>!rearing||!foot.front);
+    // From the moment an animal starts to lie down until it stands again, only its trunk has to clear the ground.
+    resident.folded=model.userData.isGlb && (model.userData.rig.restBlend??0)>.004 ? model.userData.rig.trunk??null : null;
     if(onLand){
       // Recheck after planting the feet again: a bent uphill leg can need more room.
-      let allowance=.55*model.scale.x;
+      // Folded legs may sink into the grass a little; lifting for them would leave a sleeping animal in the air.
+      let allowance=(resident.folded===null?.55:.2)*model.scale.x;
       for(let pass=0;pass<3;pass++){
-        const lift=this.collisions.groundLift(readBody(model));
+        const lift=this.collisions.groundLift(readBody(model),false,resident.folded??null);
         if(lift<=.003 || lift+.010>allowance) break;
         model.position.y+=lift+.010;
         allowance-=lift+.010;
@@ -924,7 +1126,9 @@ export class IslandScene {
         const location=this.residentPosition(resident,point,absolute), body=occupied.get(resident);
         for(const [other,volume] of occupied){
           if(other===resident || other.event?.active===resident || !volume) continue;
-          if(body && bodiesOverlap(body,volume,shift.copy(location).sub(model.position),-.045)) return false;
+          // Swimmers keep a little water between them, and two that drifted together may always part again.
+          if(body && bodiesOverlap(body,volume,shift.copy(location).sub(model.position),resident.ocean?-.4:-.045)
+            && !((resident.ocean||resident.river) && location.distanceToSquared(other.model.position)>model.position.distanceToSquared(other.model.position))) return false;
           if(!body && !bodyRoom(location,track.space.profile.clearance,other.model.position,other.track?.space.profile.clearance??.31)) return false;
           const planned=other.track?.phase?.destination;
           if(reserving && planned && !bodyRoom(location,track.space.profile.clearance,this.residentPosition(other,planned),other.track.space.profile.clearance)) return false;
@@ -1002,6 +1206,11 @@ export class IslandScene {
       if(Math.abs(this.viewZoom-this.zoom)<.001) this.viewZoom=this.zoom;
       this.projectCamera();
     }
+    const shift = this.wantedShift();
+    if (this.shift.distanceToSquared(shift) > .3) {
+      this.shift.lerp(shift, immediate || reduced ? 1 : 1 - Math.exp(-frameSeconds / .16));
+      this.projectCamera();
+    }
     const lightAge = current - this.lightChangedAt;
     if (lightAge <= 5400 || this.lightingSettled !== this.time) {
       const complete = reduced || lightAge >= 5200;
@@ -1021,12 +1230,14 @@ export class IslandScene {
       const {start,duration}=this.terrainRise;
       const t=reduced?1:clamp((current-start)/duration,0,1);
       this.surface.update(.5-.5*Math.cos(Math.PI*t));
+      if(t>=1||current-(this.shadedAt??0)>140){ this.renderer.shadowMap.needsUpdate=true; this.shadedAt=current; }
       shaking=Math.sin(t*Math.PI)**2;
       if(this.riverOpening) this.riverOpacity=THREE.MathUtils.smoothstep(t,.48,.98);
       if(t>=1){this.terrainRise=null;this.riverOpening=false;}
     }
     if(this.river) this.river.update(water.waterTime.value,this.riverOpening?this.riverOpacity??0:1,water.highlight.value);
     if(this.tweens.length){
+      this.renderer.shadowMap.needsUpdate=true;
       this.tweens=this.tweens.filter(({group,start,depth,duration})=>{
         const t=reduced?1:clamp((current-start)/duration,0,1);
         group.visible=t>.44;
@@ -1046,9 +1257,9 @@ export class IslandScene {
       for(const wisp of model.userData.stink??[]){
         const cycle=((this.age*(reduced?.18:.58)+wisp.phase)%1+1)%1;
         wisp.mesh.position.set(
-          wisp.ox+Math.sin(cycle*TAU+phase)*.045,
+          wisp.offsetX+Math.sin(cycle*TAU+phase)*.045,
           .14+cycle*.42,
-          wisp.oz+Math.cos(cycle*TAU+phase)*.04,
+          wisp.offsetZ+Math.cos(cycle*TAU+phase)*.04,
         );
         const s=.55+cycle*.75;
         wisp.mesh.scale.set(s,s*1.2,s);
@@ -1077,12 +1288,12 @@ export class IslandScene {
     this.locateAnimals(current, frameSeconds * (reduced ? .65 : 1), reduced ? .36 : 1);
     this.oceanEvents(reduced);
     const pixelScale=this.height/this.span;
-    const canopyOpening=THREE.MathUtils.smoothstep(this.viewZoom,1.72,4.45);
+    const gaps=this.viewZoom>.6;
     for(const {group,features,terrain} of this.scenery.values()) for(const piece of [group,...features.map(feature=>feature.group)]){
       const nearby=piece.userData.grass?[...this.residents.values()].filter(({model,shadow})=>shadow.visible &&
         Math.abs(terrain.x-model.position.x)<terrain.rx+1.5 && Math.abs(terrain.z-model.position.z)<terrain.rz+1.5):[];
       setGrassDetail(piece,pixelScale,nearby);
-      setCanopyDetail(piece,canopyOpening);
+      setCanopyDetail(piece,gaps);
       for(const {mesh,x,z,phase} of piece.userData.ripples){
         const wave=Math.sin(this.age*(reduced?.14:.8)+phase);
         mesh.scale.set(x*(1+wave*.075),z*(1+wave*.075),1);
@@ -1110,25 +1321,44 @@ export class IslandScene {
       if (t >= 0) { effect.group.visible = true; effect.update(t); }
       return true;
     });
+    const friend = this.mode === 'home' ? this.subjectByKey(this.companion) : null;
+    if (friend?.model.visible) {
+      const at = this.subjectWorldPos(friend), blend = reduced ? 1 : 1 - Math.exp(-frameSeconds / .8);
+      at.y = Math.max(SEA_LEVEL, at.y) + (markerHeight[friend.id] ?? .8) * .4;
+      this.target.lerp(at, blend);
+    }
     const followed = this.subjectByKey(this.following);
     if(this.following&&!followed) this.follow(null);
     const model = followed?.model;
-    const followedId = followed?.id ?? model?.userData.animal;
-    const focus = model ? this.subjectWorldPos(followed).add(new THREE.Vector3(0,(markerHeight[followedId]??.8)*(followed.guest?.34:.40),0)) : this.target;
+    const focus = model ? this.visibleBody(followed).getCenter(new THREE.Vector3()) : this.target;
     this.center.lerp(focus, immediate || reduced ? 1 : .25);
-    const distance = 90, wobble = shaking * Math.sin(this.age * 22) * .075;
-    this.camera.position.set(this.center.x + Math.sin(this.direction) * Math.cos(this.tilt) * distance + wobble, this.center.y + Math.sin(this.tilt) * distance + wobble * .5, this.center.z + Math.cos(this.direction) * Math.cos(this.tilt) * distance);
-    this.camera.lookAt(this.center); this.camera.updateMatrixWorld();
-    this.renderer.render(this.world, this.camera);
-    if (this.mode === 'photo') this.callbacks.onFramedWildlife?.(this.framedWildlife());
-    const map=this.mode==='home';
-    const site=map&&this.restorationPoint();
-    const restoration=site?this.project(site):null;
-    if(restoration){
-      const {x,y}=restoration;
-      restoration.visible&&=x>=77&&x<=this.width-77&&y>=120&&y<=this.height-62;
+    const wobble = shaking * Math.sin(this.age * 22) * .075;
+    // Look down more steeply whenever a hill stands between the camera and what it is looking at.
+    if (model && !this.steered) {
+      if (current > this.viewpointAt) { this.viewpointAt = current + 900; this.chooseViewpoint(followed); }
+      const turn = Math.atan2(Math.sin(this.wantedDirection - this.direction), Math.cos(this.wantedDirection - this.direction));
+      this.direction += turn * (reduced ? 1 : 1 - Math.exp(-frameSeconds / .7));
     }
-    this.callbacks.onRestorationPosition?.(restoration,this.center.distanceToSquared(this.target)<.20);
+    // From map height no hill hides anything, so the view keeps its own angle there.
+    const wanted = this.viewZoom < .3 ? this.restTilt : clearTilt(this.center, this.surface.height, this.following ? this.tilt : this.restTilt, this.direction, Math.min(46, this.distance), this.following ? PORTRAIT_STEEPEST : undefined);
+    this.viewTilt = immediate || reduced || this.viewTilt === undefined ? wanted : THREE.MathUtils.lerp(this.viewTilt, wanted, 1 - Math.exp(-frameSeconds / .22));
+    if (!this.following) this.tilt = this.viewTilt;
+    const { distance, viewTilt } = this;
+    this.camera.position.set(this.center.x + Math.sin(this.direction) * Math.cos(viewTilt) * distance + wobble, this.center.y + Math.sin(viewTilt) * distance + wobble * .5, this.center.z + Math.cos(this.direction) * Math.cos(viewTilt) * distance);
+    this.camera.lookAt(this.center); this.camera.updateMatrixWorld();
+    if (gaps) this.openCanopy();
+    const unseen = this.hideUnseen();
+    this.renderer.render(this.world, this.camera);
+    for (const item of unseen) item.visible = true;
+    if (this.mode === 'photo') { const framed = this.framedWildlife(); this.callbacks.onFramedWildlife?.(framed, this.framing(framed)); }
+    const map=this.mode==='home';
+    // Seen from afar the map is labelled; closer in, only the places waiting to be restored are.
+    const far=this.viewZoom<.44;
+    this.callbacks.onChoicePositions?.(map?(this.choices??[]).map(site=>({id:site.id,point:this.project(this.sitePoint(site))})):[]);
+    this.callbacks.onPlacePositions?.(map&&far?[
+      ...[...this.scenery.values()].filter(({terrain})=>terrain.style!=='lagoon').map(({terrain})=>({id:terrain.id,point:this.project(this.sitePoint(terrain,3.2))})),
+      ...UNSURVEYED.map(({id,label})=>{ const [x,z]=mapPoint(...label); return {id,blank:true,point:this.project(this.sitePoint({x,z},.2))}; }),
+    ]:[]);
     if(this.callbacks.onLitterPositions){
       this.callbacks.onLitterPositions(map?[...this.debris.values()].map(({id,style,model})=>({id,style,
         point:this.project(model.position.clone().add(new THREE.Vector3(0,.92,0)))})):[]);
@@ -1150,6 +1380,40 @@ export class IslandScene {
     this.callbacks.onArrivalPosition?.(event?.key, arrival);
   }
 
+  // Animals outside the view, or only a pixel or two tall on the map, are skipped for this one drawing.
+  hideUnseen() {
+    const hidden = [], view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    const ball = new THREE.Sphere(), pixels = this.height / this.span * this.distance;
+    for (const { id, model, shadow } of this.residents.values()) {
+      if (!model.visible) continue;
+      const tall = markerHeight[id] ?? .8;
+      ball.set(model.position, tall * 2.4 + .6);
+      if (view.intersectsSphere(ball) && tall * pixels / this.camera.position.distanceTo(model.position) > 3.2) continue;
+      for (const item of [model, shadow]) if (item?.visible) { item.visible = false; hidden.push(item); }
+    }
+    return hidden;
+  }
+
+  // Part the leaves in front of the animals nearest the middle of the view.
+  openCanopy() {
+    const { subjects, aspect } = canopyView, near = [];
+    aspect.value = this.width / this.height;
+    for (const subject of [...this.residents.values(), ...this.field.guests]) {
+      if (!subject.model.visible) continue;
+      const height = markerHeight[subject.id] ?? .8, at = this.subjectWorldPos(subject);
+      at.y += height * .45;
+      const depth = at.distanceTo(this.camera.position);
+      at.project(this.camera);
+      if (Math.abs(at.x) > 1.1 || Math.abs(at.y) > 1.1 || at.z > 1) continue;
+      near.push({ at, depth, radius: Math.min(.55, (height * 1.5 + .7) / this.span * 2 * this.distance / depth) });
+    }
+    near.sort((a, b) => a.at.x ** 2 + a.at.y ** 2 - b.at.x ** 2 - b.at.y ** 2);
+    for (let i = 0; i < CANOPY_SUBJECTS; i++) {
+      const spot = near[i];
+      if (spot) subjects.value[i].set(spot.at.x, spot.at.y, spot.depth - .25, spot.radius); else subjects.value[i].w = 0;
+    }
+  }
+
   framedWildlife() {
     if (this.following) {
       const resident = this.subjectByKey(this.following);
@@ -1165,11 +1429,57 @@ export class IslandScene {
       position.y += (markerHeight[resident.id]??.8) * (resident.guest?.28:.39);
       const coords = position.project(this.camera);
       const x = coords.x / frameX, y = coords.y / frameY;
-      if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(coords.z) >= 1) continue;
+      if (Math.abs(x) > 1 || Math.abs(y) > 1 || coords.z <= -1 || coords.z >= 1) continue;
       const offset = Math.hypot(x, y);
       if (offset < distance) { distance = offset; closest = resident; }
     }
     return closest;
+  }
+
+  // How the subject sits in the frame: 'good', or what to change.
+  framing(subject = this.framedWildlife()) {
+    if (!subject || !this.photoFrame) return null;
+    const body = this.visibleBody(subject), { min, max } = body, corner = new THREE.Vector3();
+    let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).project(this.camera);
+      left = Math.min(left, corner.x); right = Math.max(right, corner.x);
+      bottom = Math.min(bottom, corner.y); top = Math.max(top, corner.y);
+    }
+    const frameX = this.photoFrame.width / this.width, frameY = this.photoFrame.height / this.height;
+    const size = Math.max((right - left) / 2 / frameX, (top - bottom) / 2 / frameY);
+    const offset = Math.max(Math.abs(left + right) / 2 / frameX, Math.abs(top + bottom) / 2 / frameY);
+    this.framedSize = size;
+    if (size < .14) return 'tiny';
+    if (size > .96) return 'near';
+    if (size < .45) return 'far';
+    if (offset > .46) return 'edge';
+    if (this.viewTilt > .87) return 'steep';
+    return this.behindLand(subject, body) ? 'hidden' : 'good';
+  }
+
+  // The part of an animal that can be seen: folded legs and the box around them may reach into the ground.
+  visibleBody(subject) {
+    const box = readBody(subject.model).bounds.clone(), { x, z } = box.getCenter(new THREE.Vector3());
+    if (!subject.ocean && !subject.river) box.min.y = Math.min(Math.max(box.min.y, this.landUnder(x, z)), box.max.y - .05);
+    return box;
+  }
+
+  // Whether a ledge or hill covers a good part of the subject: its feet, its middle or one of its ends.
+  behindLand(subject, { min, max }) {
+    if (subject.ocean || subject.river) return false;
+    const { x, y, z } = this.camera.position, { rotation } = subject.model, position = { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 };
+    const reach = Math.max(max.x - min.x, max.z - min.z) * .3, ahead = [Math.sin(rotation.y) * reach, Math.cos(rotation.y) * reach];
+    let covered = 0;
+    for (const [along, up] of [[0, .2], [0, .6], [1, .45], [-1, .45]]) {
+      const px = position.x + ahead[0] * along, pz = position.z + ahead[1] * along;
+      const py = Math.max(THREE.MathUtils.lerp(min.y, max.y, up), this.landUnder(px, pz) + .08);
+      for (let i = 1; i < 34; i++) {
+        const t = i / 40;
+        if (this.landUnder(px + (x - px) * t, pz + (z - pz) * t) > py + (y - py) * t + .02) { covered++; break; }
+      }
+    }
+    return covered > 1;
   }
 
   capture() {
@@ -1184,7 +1494,7 @@ export class IslandScene {
     const width = this.photoFrame.width / this.width * source.width;
     const height = this.photoFrame.height / this.height * source.height;
     ctx.drawImage(source, (source.width - width) / 2, (source.height - height) / 2, width, height, 0, 0, image.width, image.height);
-    return { subject, image: image.toDataURL('image/jpeg', .73) };
+    return { subject, framing: this.framing(subject), image: image.toDataURL('image/jpeg', .73) };
   }
 }
 
@@ -1194,9 +1504,10 @@ function renderPortrait(renderer, kind, id) {
   scene.add(new THREE.HemisphereLight('#fff5dc', '#9fa59b', 2.36));
   const key = new THREE.DirectionalLight('#fff4dd', 2.4); key.position.set(-3, 6, 4); scene.add(key);
   const fill = new THREE.DirectionalLight('#cfebe7', .81); fill.position.set(4, 2, -3); scene.add(fill);
-  const model = kind === 'animal' ? animalModel(id) : plantModel(id, 71);
+  const wetland = { spoonbill: spoonbillModel, mudskipper, fiddlercrab: () => fiddlerCrab(1) }[id];
+  const model = wetland ? wetland().model : kind === 'animal' ? animalModel(id) : plantModel(id, 71);
   scene.add(model);
-  if (kind === 'animal') poseAnimal(model,'watch',0);
+  if (kind === 'animal' && !wetland) poseAnimal(model,'watch',0);
   model.rotation.y = ['whale','salmon'].includes(id) ? -.95 : kind==='plant' ? .3 : ['civet','leopardcat','bear'].includes(id) ? .32 : -.37;
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
@@ -1225,7 +1536,8 @@ function renderPortrait(renderer, kind, id) {
   return renderer.domElement.toDataURL('image/webp', .88);
 }
 
-export function renderPortraitAtlas(entries) {
+export async function renderPortraitAtlas(entries) {
+  await preloadAnimalModels();
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setSize(340, 252);
   renderer.setClearColor('#ffffff', 0);

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batchSculpture, illustratedMaterial, oval, plantModel, randomFrom, stone, twig } from './models.js';
 import { solidGroup, solidMesh } from './collision.js';
-import { HABITAT_SCALE, ISLAND_BOUNDS, SEA_LEVEL, SHORE_REACH, boundaryDistance, creekPool, featurePoint, groundTint, highSpring, poolDistance, primaryPool, valueNoise } from './landscape.js';
-import { SALMON_REACH, WATERFALL, riverAt } from './river-course.js';
+import { HABITAT_SCALE, ISLAND_AREAS, ISLAND_BOUNDS, SEA_LEVEL, SHORE_REACH, baseHeight, boundaryDistance, creekPool, featurePoint, groundTint, habitatLevel, highSpring, poolDistance, primaryPool, surroundingHabitat, valueNoise } from './landscape.js';
+import { SALMON_REACH, WATERFALL, riverAt, riverStation } from './river-course.js';
 
 const tau = Math.PI * 2;
+// Tree crowns are small on screen and very many, so they use a lighter ball than animals do.
+const crownBall = new THREE.SphereGeometry(1,10,7);
+const leafBall = (group,color,point,scale) => { const ball=oval(group,color,point,scale); ball.geometry=crownBall; return ball; };
 const smooth = THREE.MathUtils.smoothstep;
 const ground = (area, sample) => (x, z) => sample(area.x + x, area.z + z);
 
@@ -91,7 +95,7 @@ function grasses(group, area, height, random, count, obstacles = []) {
     const y=height(x,z);
     const incline=Math.abs(height(x+.3,z)-height(x-.3,z))+Math.abs(height(x,z+.3)-height(x,z-.3));
     if(y<(area.style==='beach'?.69:SEA_LEVEL+.28) || incline>.43) continue;
-    groundTint(area.style,area.x+x,area.z+z,ground);
+    groundTint(area.style,y-habitatLevel(area),ground);
     const vigor=.55+.45*gather;
     if(broad){
       const fernlike=shade>.35 && random()<.75;
@@ -182,12 +186,9 @@ export function setGrassDetail(group, pixelsPerUnit, nearby = []) {
   }
 }
 
-export function setCanopyDetail(group, opening) {
+export function setCanopyDetail(group, opened) {
   const canopy = group.userData.props?.userData.canopy;
-  if (canopy) {
-    canopy.opening.value = opening;
-    canopy.faded.visible = opening > .001;
-  }
+  if (canopy) canopy.faded.visible = opened;
 }
 
 function block(group, x, z, rx, rz, kind) {
@@ -233,7 +234,7 @@ function contactShadows(group, props, height) {
         const a=i*tau/sides, u=Math.cos(a)*radius*sx, v=Math.sin(a)*radius*sz;
         const px=x+u+spread, pz=z+v-spread*.6, y=height(px,pz);
         positions.push(px,y+.019,pz);
-        colors.push(tint.r,tint.g,tint.b,y<SEA_LEVEL+.04?0:[.29,.17,0][ring]);
+        colors.push(tint.r,tint.g,tint.b,y<SEA_LEVEL+.04?0:[.20,.11,0][ring]);
         if(ring>0){
           const a=start+(ring-1)*sides+i,b=start+(ring-1)*sides+(i+1)%sides;
           indices.push(a,b,a+sides,b,b+sides,a+sides);
@@ -288,7 +289,7 @@ function smallTree(group,height,x,z,size,seed,kind) {
     const px=x+Math.cos(angle)*reach,pz=z+Math.sin(angle)*reach,py=y+size*(crownHeight+random()*(dense?.66:.50));
     const branch=twig(group,'#877258',[x,y+size*.95,z],[px,py-.05,pz],size*.055,true);
     airBlock(group,branch);
-    const crown=oval(group,hues[i%hues.length],[px,py,pz],[
+    const crown=leafBall(group,hues[i%hues.length],[px,py,pz],[
       size*(.30+random()*.24)*(golden?1.12:1),size*(.21+random()*.17)*(dense?1.29:1),
       size*(.33+random()*.21)*(golden?1.08:1),
     ]);
@@ -298,12 +299,12 @@ function smallTree(group,height,x,z,size,seed,kind) {
     if(golden && i%3===1){
       const bloom=i===4?'#d99b6d':'#f2cb69';
       for(let j=0;j<3;j++){
-        const flower=oval(group,bloom,[px+(j-1)*.19,py+size*(.30+j*.03),pz+.11+.05*j],[.121,.097,.112]);
+        const flower=leafBall(group,bloom,[px+(j-1)*.19,py+size*(.30+j*.03),pz+.11+.05*j],[.121,.097,.112]);
         flower.userData.canopy=true;
         airBlock(group,flower);
       }
     }
-    if(kind==='oak' && i%2===1) oval(group,'#a38b57',[px,py-size*.18,pz+.24],[.065,.082,.064]).userData.canopy=true;
+    if(kind==='oak' && i%2===1) leafBall(group,'#a38b57',[px,py-size*.18,pz+.24],[.065,.082,.064]).userData.canopy=true;
   }
   block(group,x,z,.24*size,.24*size,'tree');
   return y;
@@ -311,11 +312,11 @@ function smallTree(group,height,x,z,size,seed,kind) {
 
 // Each tree has an outward bough ending in open air. The visible branch ends just past the feet.
 const landingTrees=[
-  [-7.2,-.7,-7.8,3.15],[-3.6,-1.45,-4.0,2.49],[.55,-1.72,.34,2.38],
-  [4.42,-1.68,4.65,2.52],[8.38,-.61,9.1,3.44],
-  [-5.25,-2.98,-6.68,-6.43],[-1.33,-3.92,-1.96,-7.71],
-  [2.8,-4.04,3.02,-8.12],[6.77,-3.33,7.75,-7.18],
-  [-8.85,1.88,-11.85,4.68],[10.31,2.38,13.75,3.53],
+  [-6.6,-1.1,-7.2,3.0],[-3.6,-1.45,-4.0,2.49],[.55,-1.72,.34,2.38],
+  [4.42,-1.68,4.65,2.52],[7.7,-1.2,8.2,3.1],
+  [-5.25,-3.98,-6.68,-7.83],[7.0,3.0,7.4,7.3],
+  [1.0,4.0,.7,8.3],[6.77,-3.93,7.75,-7.93],
+  [-9.05,1.88,-12.25,4.98],[11.0,2.3,14.9,3.9],
 ];
 
 function magpieForest(group,height,area) {
@@ -385,7 +386,7 @@ function pond(group,height,area,pool,random) {
   wave.rotation.x=-Math.PI/2; wave.position.y=y+.018; wave.visible=false;
   group.add(wave);
   group.userData.drinkRipples.push({ mesh:wave,x,z,rx,rz,started:-Infinity });
-  const tuftCount=area.style==='pond'?53:13;
+  const tuftCount=area.style==='pond'?53:13, reeds=new THREE.Group();
   for(let i=0;i<tuftCount;i++){
     const a=random()*tau, radius=1.06+random()*.24;
     const px=x+Math.cos(a)*rx*radius,pz=z+Math.sin(a)*rz*radius;
@@ -393,24 +394,67 @@ function pond(group,height,area,pool,random) {
     const root=Math.max(y-.23,height(px,pz)-.06), stem=.25+random()*.49;
     for(let j=0;j<3;j++){
       const dx=(random()-.5)*.27,dz=(random()-.5)*.28;
-      twig(group,j===1?'#a4b66e':'#78945c',[px,root,pz],[px+dx,root+stem*(.73+j*.15),pz+dz],.025+j*.004,true);
+      twig(reeds,j===1?'#a4b66e':'#78945c',[px,root,pz],[px+dx,root+stem*(.73+j*.15),pz+dz],.025+j*.004,true);
     }
-    if(i%8===1) solidBlock(group,stone(group,'#bac0a4',[px,root+.065,pz],[.20,.095,.15]));
+    if(i%8===1) solidBlock(group,stone(reeds,'#bac0a4',[px,root+.065,pz],[.20,.095,.15]));
+  }
+  batchSculpture(reeds,true);
+  group.add(reeds);
+}
+
+// A burrow: a small raised bank in the same style as the land around it, turf on top and bare earth
+// in front, with a tunnel wide enough for its animal.
+const bankSection = (() => {
+  const outer=[[-1.62,-.25],[-1.5,.62],[-1.02,1.28],[-.18,1.56],[.74,1.42],[1.36,.86],[1.58,-.25]];
+  const mouth=[[.62,-.25],[.60,.42],[.34,.80],[-.30,.82],[-.60,.44],[-.63,-.25]];
+  const section=(points,depth,z)=>{
+    const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
+    const geometry=new THREE.ExtrudeGeometry(shape,{ depth,bevelEnabled:false });
+    geometry.translate(0,0,z);
+    // Sink and narrow toward the back, so the bank reads as a small hill grown out of the ground.
+    const place=geometry.getAttribute('position');
+    for(let i=0;i<place.count;i++){
+      const back=THREE.MathUtils.clamp((.45-place.getZ(i))/3.0,0,1);
+      place.setXYZ(i,place.getX(i)*(1-.42*back),(place.getY(i)+.25)*(1-.66*back*back)-.25,place.getZ(i));
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  return { arch:section([...outer,...mouth],2.05,-1.60), back:section(outer,1.3,-2.85) };
+})();
+function burrowBank(group, style, warm, x, y, z, size, turn) {
+  const turf=groundTint(style,1.2), earth=new THREE.Color(warm?'#c08258':'#bf9a68'), tunnel=new THREE.Color('#5a4433');
+  for(const source of [bankSection.arch,bankSection.back]){
+    const geometry=source.clone(), normals=geometry.getAttribute('normal'), tones=new Float32Array(normals.count*3);
+    // Turf on the outside, bare earth in front, and a dark tunnel.
+    const at=geometry.getAttribute('position');
+    for(let i=0;i<normals.count;i++){
+      const face=i-i%3, cx=(at.getX(face)+at.getX(face+1)+at.getX(face+2))/3, cy=(at.getY(face)+at.getY(face+1)+at.getY(face+2))/3;
+      const inside=source===bankSection.arch&&Math.abs(normals.getZ(i))<.6&&Math.abs(cx)<.64&&cy<.84;
+      (inside?tunnel:normals.getY(i)>.30?turf:earth).toArray(tones,i*3);
+    }
+    geometry.setAttribute('color',new THREE.BufferAttribute(tones,3));
+    const mesh=new THREE.Mesh(geometry,illustratedMaterial({ vertexColors:true }));
+    mesh.position.set(x,y,z); mesh.scale.setScalar(size); mesh.rotation.y=turn;
+    group.add(mesh);
   }
 }
 
-function shelter(group, height, x, z, pangolin, size = 1) {
+function shelter(group, height, x, z, pangolin, size = 1, style = pangolin ? 'valley' : 'grass') {
   const y = height(x,z);
-  const soil = pangolin ? ['#b59778','#9b7658','#a88261'] : ['#aaa580','#b4a680','#8b9567'];
-  const bank=stone(group,soil[0],[x,y+.43*size,z-2.0*size],[1.35*size,.91*size,.58*size]);
+  burrowBank(group,style,pangolin,x,y,z,size,0);
+  // The drawn bank is one hollow shape; what animals bump into is this set of simple solids.
+  const solid=new THREE.Group();
+  const bank=stone(solid,'#ffffff',[x,y+.43*size,z-2.0*size],[1.35*size,.91*size,.58*size]);
   bank.rotation.y=.22; airBlock(group,bank);
   for (const [dx,dy,dz,sx,sy,sz] of [[-.90,.30,-.49,.39,.54,1.28],[.89,.30,-.55,.38,.54,1.22],
     [-.64,.91,-.95,.47,.28,.88],[.65,.91,-.89,.49,.27,.81],[.00,1.12,-.87,.81,.27,1.08]]) {
-    const rock=stone(group,soil[Math.abs(Math.floor(dx*8))%3],[x+dx*size,y+dy*size,z+dz*size],[sx*size,sy*size,sz*size]);
+    const rock=stone(solid,'#ffffff',[x+dx*size,y+dy*size,z+dz*size],[sx*size,sy*size,sz*size]);
     rock.rotation.z=dx*.06;
     airBlock(group,rock);
   }
-  oval(group,'#41382a',[x,y+.42*size,z-1.52*size],[.54*size,.44*size,.045*size]);
+  oval(group,'#41382a',[x,y+.38*size,z-1.40*size],[.60*size,.52*size,.045*size]);
+  oval(group,'#5a4433',[x,y+.012,z-.62*size],[.50*size,.02,.86*size]);
   block(group,x,z-.65*size,1.28*size,1.47*size,'burrow');
   interest(group,'den',x,y,z,1.22*size,1.05*size,{ size,pangolin });
 }
@@ -435,7 +479,7 @@ function groveTree(group,height,id,x,z,size,random) {
     const px=x+Math.cos(angle)*span,pz=z+Math.sin(angle)*span;
     const h=y+heightScale*(.83+random()*.30+(i===4?.13:0));
     const limb=twig(group,'#90785c',[x+lean*.45,y+heightScale*.58,z],[px,h-.055,pz],size*.043,true);
-    const crown = oval(group,tint[i%tint.length],[px,h,pz],[reach*(.43+random()*.32),size*(broad?.31:scrub?.33:.44),reach*(.47+random()*.19)]);
+    const crown = leafBall(group,tint[i%tint.length],[px,h,pz],[reach*(.43+random()*.32),size*(broad?.31:scrub?.33:.44),reach*(.47+random()*.19)]);
     crown.rotation.set(Math.sin(angle)*.18,angle,Math.cos(angle)*.21);
     crown.userData.canopy=!scrub;
     airBlock(group,limb); airBlock(group,crown);
@@ -467,20 +511,15 @@ function grove(group, area, height, plant, x, z, rx, rz, count, random, scale = 
 
 function bigStone(group, height, x, z, size, warm = false) {
   const y=Math.min(height(x,z),height(x+size*.38,z+size*.29)+size*.27);
-  const rock=stone(group,warm?'#d6b79c':'#d3ccbd',[x,y+size*.14,z],[size,size*.82,size*.67]);
-  const geometry=rock.geometry.clone(), vertices=geometry.getAttribute('position'), tones=new Float32Array(vertices.count*3);
-  const face=new THREE.Color(), seam=new THREE.Color(warm?'#b3825f':'#a59b8a'), cap=new THREE.Color('#ffffff');
+  const rock=stone(group,warm?'#d2a072':'#d0c6b4',[x,y+size*.14,z],[size,size*.82,size*.67]);
+  const geometry=rock.geometry.clone(), vertices=geometry.getAttribute('position');
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i);
     const grain=valueNoise(x+u*2.0+w*.7,z+w*2.4+v*.8,77);
     const shoulder=Math.min(v,.44+(grain-.5)*.25);
     vertices.setXYZ(i,u*(.91+grain*.18)+.13*v,shoulder,w*(.94+grain*.14));
-    const layering=Math.sin((v+.16*u-.18*w)*8.4+grain*.83);
-    face.copy(cap).lerp(seam,smooth(layering,.40,.94)*(.16+.17*grain));
-    tones.set([face.r,face.g,face.b],i*3);
   }
   vertices.needsUpdate=true;
-  geometry.setAttribute('color',new THREE.BufferAttribute(tones,3));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   rock.geometry=geometry;
@@ -516,7 +555,7 @@ function frogBranches(group, height, area) {
       const theta=n*2.399+i;
       const cx=bx+Math.cos(theta)*.48,cz=bz+Math.sin(theta)*.62,cy=base+tall+n*.085;
       solidBlock(group,twig(group,'#92785a',[bx,base+tall*.71,bz],[cx,cy,cz],.044,true));
-      const crown=oval(group,['#789963','#92ab70','#79a66e'][n%3],[cx,cy,cz],[.61,.35,.68]);
+      const crown=leafBall(group,['#789963','#92ab70','#79a66e'][n%3],[cx,cy,cz],[.61,.35,.68]);
       crown.userData.canopy=true;
       airBlock(group,crown);
     }
@@ -628,8 +667,8 @@ export function createTerrain(area, sample) {
       pebble.rotation.y=random()*tau;
     }
     const plunge=WATERFALL[1];
-    const rockBanks=[[-44.36,-1,1.05],[-42.95,1,.92],[-36.8,-1,1.24],[-34.6,1,1.45],[-30.5,1,1.22],[-26.7,-1,1.03],
-      [plunge+.5,-1,1.12],[plunge+1.85,1,.68]];
+    const rockBanks=[...[[-44.36,-1,1.05],[-42.95,1,.92],[-36.8,-1,1.24],[-34.6,1,1.45],[-30.5,1,1.22],[-26.7,-1,1.03]]
+      .map(([station,side,size])=>[riverStation(station),side,size]),[plunge+.5,-1,1.12],[plunge+1.85,1,.68]];
     for(const [station,side,size] of rockBanks) creekStone(props,area,height,station,side,size);
   }
   contactShadows(container,props,height);
@@ -647,7 +686,7 @@ export function terrainFeature(area, stage, sample) {
     const bank=stage===1?[[-28,1,1.6],[-26.1,1,1.1],[-30.4,-1,1.23]]
       :stage===2?[[-35.8,1,2.91],[-34.0,1,2.05],[-31.6,1,1.40],[-33.0,-1,1.73]]
         :[[-32.2,-1,1.4],[-29.6,-1,2.1],[-27.2,-1,1.08]];
-    for(const [station,side,size] of bank) creekStone(props,area,height,station,side,size);
+    for(const [station,side,size] of bank) creekStone(props,area,height,riverStation(station),side,size);
     grove(props,area,height,plant,x,z,stage===2?5.0:4.6,3.3,stage===3?20:15,random,stage===3?1.17:1.03);
   } else if (stage===1) {
     if(kind==='ridge') bigStone(props,height,x,z,2.57);
@@ -655,7 +694,7 @@ export function terrainFeature(area, stage, sample) {
       feedingTree(props,height,'fruit-tree',x-2.85,z-.82,1.63,random);
       feedingTree(props,height,'fruit-tree',x+2.73,z+.25,1.50,random);
     }
-    const count=kind==='canopy'?9:kind==='fruit'?16:kind==='meadow'?18:14;
+    const count=kind==='canopy'?9:kind==='fruit'?11:kind==='meadow'?18:14;
     grove(props,area,height,plant,x,z,kind==='canopy'?3.7:5.7,kind==='canopy'?1.5:3.3,count,random,kind==='fruit'?1.52:kind==='canopy'?.84:1.19);
   } else if (stage===2) {
     if (kind==='grass') {
@@ -857,13 +896,16 @@ export function makeLitter(style) {
   return attachLitterStink(group);
 }
 
+// The sea: two flat blues with a crisp edge between shallow and open water, a white line where it
+// meets the land, and a few drawn wave strokes. It reaches past the horizon and fades into the sky.
 export function oceanSurface(shore) {
   const { minX,maxX,minZ,maxZ }=ISLAND_BOUNDS;
   const oceanMaterial = new THREE.ShaderMaterial({
     uniforms: {
       time: { value: 0 }, waterTime: { value: 0 },
-      tide: { value: new THREE.Color('#85c9c5') }, lightWater: { value: new THREE.Color('#afe0ce') },
-      openWater: { value: new THREE.Color('#6bb4c3') }, highlight: { value: new THREE.Color('#ecf8e4') },
+      tide: { value: new THREE.Color('#5fd0cf') }, lightWater: { value: new THREE.Color('#8fe3d6') },
+      openWater: { value: new THREE.Color('#3bb7c8') }, highlight: { value: new THREE.Color('#ffffff') },
+      horizon: { value: new THREE.Color('#cfeef2') }, haze: { value: new THREE.Vector2(200,900) },
       islandDepth: shore.depth, depthSize: shore.size, shoreReach:{value:SHORE_REACH},
       bounds: { value: new THREE.Vector4(minX,minZ,maxX-minX,maxZ-minZ) },
       shock: { value: new THREE.Vector3(0, 0, -1) },
@@ -880,9 +922,9 @@ export function oceanSurface(shore) {
       varying vec2 location;
       uniform float time;
       uniform float waterTime, shoreReach;
-      uniform vec3 tide, lightWater, openWater, highlight, shock;
+      uniform vec3 tide, lightWater, openWater, highlight, shock, horizon;
       uniform sampler2D islandDepth;
-      uniform vec2 depthSize;
+      uniform vec2 depthSize, haze;
       uniform vec4 bounds, trench;
       uniform vec2 trenchMotion;
       float hash(vec2 p) { return fract(sin(dot(p,vec2(123.34,456.21))) * 43758.5453); }
@@ -890,60 +932,133 @@ export function oceanSurface(shore) {
         vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y);
       }
+      // One short drawn stroke per cell of a wide grid, bobbing in place.
+      float strokes(vec2 p, float size) {
+        vec2 cell=floor(p/size), local=fract(p/size)-.5;
+        float chance=hash(cell+7.3);
+        local+=vec2(hash(cell)-.5,hash(cell+3.1)-.5)*.44;
+        float life=sin(waterTime*.55+chance*40.0);
+        float bend=.018*sin(local.x*34.0+chance*6.0);
+        float span=.07+.10*hash(cell+1.7);
+        float line=smoothstep(.0125,.0065,abs(local.y+bend))*smoothstep(span,span*.72,abs(local.x));
+        return line*step(.58,chance)*smoothstep(-.1,.7,life);
+      }
       void main() {
+        float away=distance(cameraPosition,vec3(location.x,0.0,location.y));
         vec2 uv=(location-bounds.xy)/bounds.zw;
         float local=step(0.0,uv.x)*step(uv.x,1.0)*step(0.0,uv.y)*step(uv.y,1.0);
         vec2 shoreData=texture2D(islandDepth,(clamp(uv,0.0,1.0)*(depthSize-1.0)+0.5)/depthSize).rg;
-        float bed=4.0*shoreData.r*local-2.335;
-        float distanceToShore=mix(shoreReach,shoreData.g*shoreReach,local);
-        vec2 surface=location*0.58;
-        float swell=noise(surface*0.15+vec2(waterTime*0.082,-waterTime*0.032));
-        float crossSwell=noise(surface*vec2(0.32,0.44)+vec2(-waterTime*0.059,waterTime*0.042));
-        float depth=smoothstep(0.04,2.18,-bed+0.12*swell);
-        float waterTint=0.15+0.44*swell+0.24*crossSwell;
-        vec3 water=mix(openWater,tide,waterTint);
-        water=mix(lightWater,water,depth);
-        float ripples=noise(surface*vec2(2.1,3.2)+vec2(2.5*crossSwell,2.2*swell)+waterTime*0.10);
-        float caustic=smoothstep(0.73,0.99,ripples)*smoothstep(0.3,0.8,crossSwell);
-        water+=highlight*((1.0-depth)*caustic*0.10);
-        float wave = sin(surface.y*5.7 + surface.x*1.31 + noise(surface*0.69)*3.6 - waterTime*1.15);
-        float gleam = smoothstep(0.965,0.999,wave)*smoothstep(0.52,0.89,noise(surface*vec2(2.73,1.64)+waterTime*0.063));
-        water=mix(water,highlight,gleam*0.11+smoothstep(0.67,0.99,swell*crossSwell)*0.09);
-        float swellPhase=fract(distanceToShore*.39+waterTime*.57+swell*.24+crossSwell*.10);
-        float crest=smoothstep(.59,.76,swellPhase)*(1.0-smoothstep(.79,.96,swellPhase));
-        float aerated=smoothstep(.48,.87,ripples+crest*.29);
-        float breaking=exp(-abs(distanceToShore-.38)*1.08);
-        float washout=1.0-smoothstep(2.3,5.6,distanceToShore);
-        float swash=exp(-distanceToShore*2.6)*(.28+.58*crest);
-        float foam=crest*(.29+.44*breaking)*washout*(.52+.48*aerated)+swash*.38;
-        water=mix(water,highlight,clamp(foam,0.0,.87));
+        float toShore=mix(shoreReach,shoreData.g*shoreReach,local);
+        float swell=noise(location*.16+vec2(waterTime*.10,-waterTime*.05));
+        float wobble=(noise(location*.62+vec2(-waterTime*.16,waterTime*.11))-.5);
+        float soft=clamp(away*.0011,.02,.22);
+        float shelfEdge=3.1+wobble*1.5+swell*.9;
+        float depth=smoothstep(shelfEdge-soft,shelfEdge+soft,toShore);
+        float farther=smoothstep(6.6,8.9,toShore+wobble*1.4);
+        vec3 water=mix(lightWater,mix(tide,openWater,farther),depth);
+        water*=1.0+.022*(swell-.5);
+        // Steady white line on the shore, and a thinner one that rolls in and fades.
+        float line=.30+.12*sin(waterTime*.9+location.x*.33+location.y*.27)+wobble*.22;
+        float foam=1.0-smoothstep(line-soft*.6,line+soft*.8,toShore);
+        float roll=fract(waterTime*.105+swell*.22);
+        float front=mix(2.5,.35,roll)+wobble*.55;
+        float rolling=(1.0-smoothstep(.055,.055+soft*.8,abs(toShore-front)))*smoothstep(0.0,.25,roll)*(1.0-smoothstep(.78,1.0,roll));
+        float near=1.0-smoothstep(70.0,190.0,away);
+        float drawn=max(strokes(location,7.4),strokes(location+vec2(31.7,12.9),11.8))*near*smoothstep(3.2,4.6,toShore);
+        water=mix(water,highlight,clamp(foam*.96+rolling*.62+drawn*.42,0.0,1.0));
         if (trench.z > 0.0) {
           vec2 off=location-trench.xy;
           float frontX=3.8*sin(off.y*.074)+1.9*sin(off.y*.122+.45)-trenchMotion.x*.80-1.9;
           float frontDistance=off.x-frontX+.38*sin(off.y*.33-waterTime*.52)+.16*sin(off.y*.98-waterTime*.71);
           float ends=1.0-smoothstep(.54,1.11,abs(off.y)/trench.z);
           float spread=(1.0-smoothstep(31.0,79.0,frontDistance))*ends*depth;
-          float intoTrench=smoothstep(-2.8,9.0,frontDistance);
-          vec3 blue=mix(openWater*vec3(.26,.53,.97),tide*vec3(.31,.58,.99),swell*.46);
-          water=mix(water,blue,intoTrench*spread*(.53+trench.w*.46));
-          float line=exp(-pow(frontDistance/(.47+.86*trench.w),2.0));
+          float intoTrench=smoothstep(-.7,.9,frontDistance);
+          vec3 blue=mix(openWater,tide,.2)*vec3(.36,.68,.94);
+          water=mix(water,blue,intoTrench*spread*(.50+trench.w*.42));
+          float edge=exp(-pow(frontDistance/(.30+.50*trench.w),2.0));
           float streak=noise(vec2(off.y*.33-waterTime*.82,frontDistance*.96));
           float glints=.41+.59*smoothstep(.19,.76,streak);
           float discovery=exp(-1.65*max(0.0,time-trenchMotion.y));
-          water=mix(water,highlight,line*glints*ends*depth*(trench.w*.61+discovery*.29));
+          water=mix(water,highlight,edge*glints*ends*depth*(trench.w*.55+discovery*.29));
         }
         if (shock.z >= 0.0) {
           float age = time-shock.z;
           float distanceToRise=length(location-shock.xy);
-          float wavefront=exp(-3.5*abs(distanceToRise-age*6.0))*max(0.0,1.0-distanceToRise/14.0);
+          float wavefront=exp(-3.5*abs(distanceToRise-age*6.0))*max(0.0,1.0-distanceToRise/26.0);
           water=mix(water,highlight,wavefront*0.52);
         }
+        water=mix(water,horizon,smoothstep(haze.x,haze.y,away));
         gl_FragColor=vec4(water,1.0);
         #include <colorspace_fragment>
       }`,
     depthWrite: true,
   });
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), oceanMaterial);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(4200, 4200), oceanMaterial);
   ocean.rotation.x = -Math.PI / 2; ocean.position.y = SEA_LEVEL;
   return ocean;
+}
+
+// The sky above the horizon, always centred on the camera.
+export function skyDome() {
+  const material=new THREE.ShaderMaterial({
+    side:THREE.BackSide, depthWrite:false, depthTest:false,
+    uniforms:{ zenith:{value:new THREE.Color('#7fcdf0')}, horizon:{value:new THREE.Color('#cfeef2')} },
+    vertexShader:`varying vec3 toward; void main(){ toward=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); }`,
+    fragmentShader:`varying vec3 toward; uniform vec3 zenith,horizon;
+      void main(){ float up=normalize(toward).y; gl_FragColor=vec4(mix(horizon,zenith,smoothstep(0.0,.34,up)),1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(20,24,12),material);
+  dome.frustumCulled=false; dome.renderOrder=-10;
+  return dome;
+}
+
+// Trees on the land between habitats: blank paper cut-outs until the habitat beside them is restored.
+const wildCrown=(()=>{
+  const lobes=[[0,1.30,0,.62,.60,.60],[.30,1.02,.16,.44,.38,.42],[-.31,1.08,-.10,.42,.40,.44]].map(([x,y,z,a,b,c])=>{
+    const lobe=new THREE.SphereGeometry(1,9,7); lobe.scale(a,b,c); lobe.translate(x,y,z); return lobe;
+  });
+  return mergeGeometries(lobes);
+})();
+const wildTrunk=new THREE.CylinderGeometry(.07,.12,1.0,6).translate(0,.45,0);
+const wildGreens=['#6fae52','#84bf5b','#5b9d58','#9bc765'].map(hex=>new THREE.Color(hex));
+const paperLeaf=new THREE.Color('#e6dfcd'), paperBark=new THREE.Color('#d2c8b2'), bark=new THREE.Color('#8f7354');
+export function wilderness() {
+  const random=randomFrom(90_417), sites=[];
+  for(let tries=0;tries<9000&&sites.length<430;tries++){
+    const x=THREE.MathUtils.lerp(-58,66,random()), z=THREE.MathUtils.lerp(-115,113,random());
+    const y=baseHeight(x,z), dense=valueNoise(x*.13,z*.11,511);
+    if(y<.94 || random()>(y>1.5?.95:smooth(dense,.42,.72))) continue;
+    if(ISLAND_AREAS.some(area=>area.polygon.length&&(boundaryDistance(area,x-area.x,z-area.z)>-1.5||boundaryDistance(area,x-area.x,z-4.5-area.z)>-.5))) continue;
+    // Leave the south edge of every habitat open, so the trees in front never hide its animals, and
+    // stand clear of cliffs and of the river corridor between the valley and the frog pool.
+    if([[.8,0],[-.8,0],[0,.8],[0,-.8]].some(([dx,dz])=>Math.abs(baseHeight(x+dx,z+dz)-y)>.2)) continue;
+    const reach=riverAt(z);
+    if(reach&&Math.abs(x-reach.x)<reach.width+2.4) continue;
+    if(sites.some(site=>Math.hypot(site.x-x,site.z-z)<1.5)) continue;
+    sites.push({x,y,z,size:.85+random()*.75,turn:random()*tau,tone:Math.floor(random()*4),habitat:surroundingHabitat(x,z)?.id});
+  }
+  const crowns=new THREE.InstancedMesh(wildCrown,illustratedMaterial(),sites.length);
+  const trunks=new THREE.InstancedMesh(wildTrunk,illustratedMaterial(),sites.length);
+  const place=new THREE.Object3D();
+  for(const [i,{x,y,z,size,turn}] of sites.entries()){
+    place.position.set(x,y-.04,z); place.rotation.y=turn; place.scale.setScalar(size); place.updateMatrix();
+    crowns.setMatrixAt(i,place.matrix); trunks.setMatrixAt(i,place.matrix);
+  }
+  const group=new THREE.Group(); group.add(crowns,trunks);
+  for(const mesh of group.children){ mesh.castShadow=mesh.receiveShadow=true; mesh.frustumCulled=false; }
+  return {
+    group, sites,
+    // `planted` of `total` trees have been put back by hand on the land nobody has surveyed.
+    paint(restored,planted=0,total=1){
+      const open=sites.filter(({habitat})=>!habitat), green=new Set(open.slice(0,Math.round(open.length*planted/total)));
+      this.newest=[...green].at(-1)??null;
+      for(const [i,site] of sites.entries()){
+        const {habitat,tone}=site, alive=habitat?restored.has(habitat):green.has(site);
+        crowns.setColorAt(i,alive?wildGreens[tone]:paperLeaf); trunks.setColorAt(i,alive?bark:paperBark);
+      }
+      crowns.instanceColor.needsUpdate=trunks.instanceColor.needsUpdate=true;
+    },
+  };
 }

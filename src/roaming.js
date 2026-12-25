@@ -49,18 +49,18 @@ export function roamingSpace(area, id, worldObstacles, worldInterest = [], { air
   if (id === 'whale' || id === 'turtle' || id==='salmon') {
     return { area, id, profile, clear:()=>false, perches:[], nodes:[], anchors:[], interest:[], marine:true };
   }
-  const margin = profile.clearance + .16;
+  const margin = profile.clearance + .06;
   const blockers = worldObstacles.map(obstacle => ({ ...obstacle, x: obstacle.x - area.x, z: obstacle.z - area.z, safeX: obstacle.rx + margin, safeZ: obstacle.rz + margin }))
     .filter(({ x, z, rx, rz }) => Math.abs(x) < area.rx + rx + 2.4 && Math.abs(z) < area.rz + rz + 2.4);
   const elevation = height ? (x,z)=>height(area.x+x,area.z+z) : (x,z)=>groundHeight(area,x,z);
   const inside = (x, z) => {
     const edge = boundaryDistance(area,x,z);
-    if (edge < Math.max(1.24,margin+.42)) return false;
+    if (edge < Math.max(1.16,margin+.38)) return false;
     const y = elevation(x,z);
-    if (y < SEA_LEVEL+.26 || (height && edge < 4.0 && y > groundHeight(area,x,z,area.stage)+.54)) return false;
+    if (y < SEA_LEVEL+.26 || (height && edge < 4.0 && y > groundHeight(area,x,z,area.stage)+.58)) return false;
     if (id==='leopardcat' && (y<5.30 || edge<2.8)) return false;
     const slope = Math.hypot(elevation(x+.45,z)-elevation(x-.45,z),elevation(x,z+.45)-elevation(x,z-.45));
-    return slope < (id==='bear' ? .58 : .42);
+    return slope < (id==='bear' ? 1.10 : .64);
   };
   const clear = (x, z) => inside(x, z) && blockers.every(blocker =>
     ((x - blocker.x) / blocker.safeX) ** 2 + ((z - blocker.z) / blocker.safeZ) ** 2 >= 1);
@@ -119,13 +119,15 @@ function magpieAirspace(area, boxes, elevation, interest) {
   const air = boxes.map(box=>({ ...box, minX:box.minX-area.x,maxX:box.maxX-area.x,minZ:box.minZ-area.z,maxZ:box.maxZ-area.z }))
     .filter(box=>box.minX<area.rx+5&&box.maxX>-area.rx-5&&box.minZ<area.rz+5&&box.maxZ>-area.rz-5);
   const footprint = [[0,0], ...Array.from({length:8},(_,index)=>[Math.cos(index*TAU/8)*wingsAndTail, Math.sin(index*TAU/8)*wingsAndTail])];
-  function withinReach(box,x,z) {
+  function withinReach(box,x,z,spare=0) {
     const dx=Math.max(0,box.minX-x,x-box.maxX), dz=Math.max(0,box.minZ-z,z-box.maxZ);
-    return dx*dx+dz*dz < wingsAndTail*wingsAndTail;
+    return dx*dx+dz*dz < (wingsAndTail+spare)**2;
   }
-  function clear(point) {
-    if (footprint.some(([dx,dz])=>elevation(point.x+dx,point.z+dz)>point.y-belowFeet)) return false;
-    return !air.some(box=>box.maxY>point.y-belowFeet&&box.minY<point.y+aboveWings&&withinReach(box,point.x,point.z));
+  // `spare` asks for that much extra room below the feet, above the wings and at the wing tips.
+  function clear(point, spare = 0) {
+    const reach=1+spare/wingsAndTail;
+    if (footprint.some(([dx,dz])=>elevation(point.x+dx*reach,point.z+dz*reach)>point.y-belowFeet-spare)) return false;
+    return !air.some(box=>box.maxY>point.y-belowFeet-spare&&box.minY<point.y+aboveWings+spare&&withinReach(box,point.x,point.z,spare));
   }
   function ceiling(x,z) {
     let y=Math.max(...footprint.map(([dx,dz])=>elevation(x+dx,z+dz)));
@@ -146,8 +148,12 @@ function magpieAirspace(area, boxes, elevation, interest) {
 }
 
 function flightSafe(airspace, route, from = 0) {
-  const count=Math.max(1,Math.ceil((route.length-from)/.18));
-  for(let i=0;i<=count;i++) if(!airspace.clear(routeSample(route,MathUtils.lerp(from,route.length,i/count)).point)) return false;
+  const count=Math.max(1,Math.ceil((route.length-from)/.06));
+  for(let i=0;i<=count;i++){
+    const at=MathUtils.lerp(from,route.length,i/count), away=Math.min(at,route.length-at);
+    // Leave a hand's width of extra room along the way; at either perch the branch itself is close.
+    if(!airspace.clear(routeSample(route,at).point,Math.min(.06,away*.05))) return false;
+  }
   return true;
 }
 
@@ -162,18 +168,24 @@ function flightRoute(airspace, start, end) {
   const cruise=Math.max(start.y+1.25,end.y+1.25,...clearance.map(height=>height+belowFeet+.82));
   const direction=end.clone().sub(start).setY(0).normalize();
   const side=new Vector3(-direction.z, 0, direction.x);
-  const arcSweep=Math.min(1.6, horizDist * 0.16) * ((Math.sin(start.x * 3.1 + end.z * 2.3) >= 0) ? 1 : -1);
-  // Natural bird flight: forward-angled climb, sweeping glide arc, flared angled landing
-  const c1 = start.clone().addScaledVector(direction, Math.min(2.2, horizDist * 0.28)).addScaledVector(side, arcSweep * 0.55);
-  c1.y = MathUtils.lerp(start.y, cruise, 0.85);
-  const mid = start.clone().lerp(end, 0.5).addScaledVector(side, arcSweep);
-  mid.y = cruise + Math.min(0.85, horizDist * 0.08);
-  const c2 = end.clone().addScaledVector(direction, -Math.min(2.2, horizDist * 0.28)).addScaledVector(side, arcSweep * 0.55);
-  c2.y = MathUtils.lerp(end.y, cruise, 0.80);
-  const curve = new CatmullRomCurve3([start.clone(), c1, mid, c2, end.clone()]);
-  curve.arcLengthDivisions = 120;
-  const route={curve,length:curve.getLength()};
-  return flightSafe(airspace,route) ? route : null;
+  const sweep=Math.min(1.6, horizDist * 0.16) * ((Math.sin(start.x * 3.1 + end.z * 2.3) >= 0) ? 1 : -1);
+  // Natural bird flight: forward-angled climb, sweeping glide arc, flared angled landing. Among trees the
+  // shallow arc often clips a crown, so try the other side next, then steeper climbs that leave and
+  // reach the perch almost vertically. Without these a bird boxed in by crowns never takes off.
+  for (const [lead, lift, bend] of [[.28,.85,1],[.28,.85,-1],[.12,.96,.6],[.12,.96,-.6],[.03,1,0]]) {
+    const reach=Math.min(2.2, horizDist*lead), arcSweep=sweep*bend;
+    const c1 = start.clone().addScaledVector(direction, reach).addScaledVector(side, arcSweep * 0.55);
+    c1.y = MathUtils.lerp(start.y, cruise, lift);
+    const mid = start.clone().lerp(end, 0.5).addScaledVector(side, arcSweep);
+    mid.y = cruise + Math.min(0.85, horizDist * 0.08);
+    const c2 = end.clone().addScaledVector(direction, -reach).addScaledVector(side, arcSweep * 0.55);
+    c2.y = MathUtils.lerp(end.y, cruise, lift-.05);
+    const curve = new CatmullRomCurve3([start.clone(), c1, mid, c2, end.clone()]);
+    curve.arcLengthDivisions = 120;
+    const route={curve,length:curve.getLength()};
+    if (flightSafe(airspace,route)) return route;
+  }
+  return null;
 }
 
 export function bodyRoom(a, radiusA, b, radiusB) {

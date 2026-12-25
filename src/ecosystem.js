@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { getAnimal } from './data.js';
 import { SEA_LEVEL } from './landscape.js';
 import { cruiseWhale, currentBend, insideWhaleCurrent, swimStep, whaleBreath, whaleCurrent, whaleSurfacePose, whaleWake } from './marine.js';
 import { animalModel, batchSculpture, oval, poseAnimal, randomFrom, stone, twig } from './models.js';
 import { approachMagpie, bodyRoom, directVisit, roamingPose, squabble } from './roaming.js';
 import { attachBodyColliders, readBody, rememberPose, restorePose } from './collision.js';
-import { prepareSalmon, salmonMotion } from './river.js';
+import { goAround, prepareSalmon, salmonMotion } from './river.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI * 2;
@@ -158,6 +159,7 @@ export class IslandWildlife {
     const {ocean,waterside,visit,river}=resident;
     if(river){
       river.phase=before.phase;
+      goAround(river);
       return;
     }
     if(ocean){
@@ -717,7 +719,7 @@ export class IslandWildlife {
         model.scale.setScalar(.30+i*.018);
         model.visible=false;
         this.scene.subjects.add(model);
-        const guest={ key:'hatchling:'+i,id:'turtle',index:i,model,behavior:null,guest:true,area:known };
+        const guest={ key:'hatchling:'+i,id:'turtle',index:i,model,behavior:getAnimal('turtle').behaviors.find(item=>item.key==='hatch'),guest:true,area:known };
         nest.guests.push(guest); this.guests.push(guest);
       }
     }
@@ -745,7 +747,7 @@ export class IslandWildlife {
       guest.model.position.copy(this.worldPoint(known,vector(px,Math.max(SEA_LEVEL-.037,y+(born?lerp(-.16,.030,eased(at/1.7)):.025)),z)));
       guest.model.rotation.y=Math.sin(i*1.69+at)*.18;
       guest.model.visible=at>=.5&&at<16.9;
-      guest.behavior={ key:born?'hatch':'rush' };
+      guest.behavior=getAnimal('turtle').behaviors.find(item=>item.key===(born?'hatch':'rush'));
       poseAnimal(guest.model,born?'nest':y<SEA_LEVEL?'swim':'walk',this.age+i*.4,1,at);
       if(!guest.model.visible){occupied.delete(guest);continue;}
       const body=readBody(guest.model);

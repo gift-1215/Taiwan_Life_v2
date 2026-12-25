@@ -2,32 +2,26 @@
 export const UNIT = 1000n;
 export const whole = amount => BigInt(amount) * UNIT;
 
-export function suffix(tier) {
-  let letters = '';
-  while (tier > 0) {
-    tier--;
-    letters = String.fromCharCode(97 + tier % 26) + letters;
-    tier = Math.floor(tier / 26);
-  }
-  return letters;
-}
+// Large amounts read the way they are spoken in Taiwan: 9,999, then 1.23萬, 45.6億, 7.89兆.
+const units = ['', '萬', '億', '兆', '京', '垓'];
+const grouped = digits => digits.replace(/\B(?=(\d{3})+$)/g, ',');
 
-export function formatAmount(amount, precision = 2) {
+export function formatAmount(amount) {
   const negative = amount < 0n ? '−' : '';
   const value = amount < 0n ? -amount : amount;
   const integer = (value / UNIT).toString();
-  const tier = Math.floor((integer.length - 1) / 3);
-  if (!tier) {
-    if (value >= UNIT || !value) return negative + integer;
-    return negative + `0.${(value % UNIT).toString().padStart(3, '0').slice(0, Math.max(1, precision)).replace(/0+$/, '') || '0'}`;
+  if (integer.length <= 4) {
+    if (value >= UNIT || !value) return negative + grouped(integer);
+    return negative + `0.${(value % UNIT).toString().padStart(3, '0').slice(0, 2).replace(/0+$/, '') || '0'}`;
   }
-  const head = integer.length - tier * 3;
-  const decimals = integer.slice(head, head + precision).replace(/0+$/, '');
-  return negative + integer.slice(0, head) + (decimals ? `.${decimals}` : '') + suffix(tier);
+  const tier = Math.min(units.length - 1, Math.floor((integer.length - 1) / 4));
+  const head = integer.length - tier * 4;
+  const decimals = integer.slice(head, head + Math.max(0, 3 - head)).replace(/0+$/, '');
+  return negative + grouped(integer.slice(0, head)) + (decimals ? `.${decimals}` : '') + units[tier];
 }
 
 export function formatRate(rate) {
-  if (rate < whole(1000)) {
+  if (rate < whole(100)) {
     if (rate > 0n && rate < 10n) return '<0.01';
     const decimals = (rate % UNIT / 10n).toString().padStart(2, '0').replace(/0+$/, '');
     return (rate / UNIT).toString() + (decimals ? `.${decimals}` : '');
