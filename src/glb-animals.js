@@ -20,7 +20,7 @@ export const ANIMAL_IDS = [
 
 const MODEL_SCALES = {
   muntjac: 1.36,
-  magpie: 0.94,
+  magpie: 1.14,
   salmon: 0.86,
   frog: 0.62,
   hare: 1.04,

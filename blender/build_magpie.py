@@ -30,6 +30,8 @@ import sys
 import bpy
 import bmesh
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toon import stylize_bird  # noqa: E402
 from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -349,7 +351,8 @@ def feather(name, root, dirv, across, normal, length, width, mat, uv_span=None,
     underside (e.g. the pale grey underwing of the flight feathers)."""
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
-    cols = (-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0)
+    cols = (-1.0, 0.0, 1.0)          # few, large facets
+    n_len = min(n_len, 6)
     grid = []
     vs = []
     for i in range(n_len + 1):
@@ -397,6 +400,7 @@ def panel(name, pos_fn, a_rng, b_fn, nrm_hint, mat, na=14, nb=7, thick=0.004, un
     """Smooth covert panel; pos_fn(a, b, bmax) -> Vector.  a along the wing, b across it."""
     bm = bmesh.new()
     uvl = bm.loops.layers.uv.new("UVMap")
+    na, nb = min(na, 7), min(nb, 3)
     a0, a1 = a_rng
     grid = []
     for i in range(na + 1):
@@ -664,8 +668,9 @@ def build_bill(mat):
     out = []
     for nm, ctrl in (("MP2_BillUp", up_ctrl), ("MP2_BillLo", lo_ctrl)):
         S = catmull(ctrl, 3)
-        centers = [Vector((0, r[0], r[1])) for r in S]
-        shapes = [(r[2], r[3], r[3]) for r in S]
+        # A bigger head carries a smaller bill than its scale alone would give.
+        centers = [Vector((0, 0.268 + (r[0] - 0.268) * 0.80, 0.482 + (r[1] - 0.482) * 0.84)) for r in S]
+        shapes = [(r[2] * 0.84, r[3] * 0.84, r[3] * 0.84) for r in S]
         ob = loft(nm, centers, shapes, 12, mat, cap0=True, cap1=True)
         subdivide(ob, 1)
         set_group(ob, solid("Head"))
@@ -920,6 +925,7 @@ def clear_pose(rig):
 
 
 def build_magpie(review=True):
+    global BONES
     reset_scene()
     scene = bpy.context.scene
     S_tmp = catmull(BODY_CTRL, 4)
@@ -955,6 +961,7 @@ def build_magpie(review=True):
     for s in (-1, 1):
         parts += build_leg(s, mats)
 
+    BONES = stylize_bird(parts, BONES, {'Root': (1.22, 0.92, 1.12), 'Neck': (1.2, 0.8, 0.85), 'Head': (1.62, 1.42, 1.55), 'Tail': (1.35, 0.74, 1.0), 'Wing': (0.86, 0.92, 1.06), 'Leg': (1.35, 1.2, 0.82)}, tris=900, lift=1.12, vivid=1.12, floor='#1a2036', eye=1.05)
     for p in parts:
         ensure_spread_key(p)       # every part gets Basis + Spread so the join keeps the morph
     mesh_ob = join(parts, "TaiwanBlueMagpie")
@@ -987,6 +994,8 @@ def build_magpie(review=True):
 
     # ---- previews (not saved into the .blend / glb) ----
     cam = studio(scene)
+    if os.environ.get("QUICK"):
+        return stats
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=3.0, depth=0.02, location=(0, 0, -0.08))
     ground = bpy.context.active_object
     ground.data.materials.append(mat_basic("Ground", color="#e3eadb", rough=0.95, spec=0.02))
