@@ -15,6 +15,7 @@ import os
 import random
 import sys
 
+import bpy  # noqa: F401  (makes bmesh importable)
 import bmesh
 import numpy as np
 
@@ -284,7 +285,7 @@ def build():
         paint_part(fr, leg_colour, 64, 128)
         set_group(fr.ob, solid(f"leg_F_{tg}"))
         parts.append(fr)
-        for c in claws(f"PG_FClaw{tg}", V((s * 0.150, 0.266, 0.026)), V((0, 1, 0)), V((1, 0, 0)),
+        for c in claws(f"PG_FClaw{tg}", V((s * 0.150, 0.236, 0.024)), V((0, 1, 0)), V((1, 0, 0)),
                        (0.028, 0.052, 0.064, 0.048, 0.024), 0.030, 0.0072, m_claw):
             set_group(c, solid(f"leg_F_{tg}"))
             parts.append(c)
@@ -297,7 +298,7 @@ def build():
         paint_part(hd, leg_colour, 64, 128)
         set_group(hd.ob, solid(f"leg_B_{tg}"))
         parts.append(hd)
-        for c in claws(f"PG_HClaw{tg}", V((s * 0.160, -0.078, 0.020)), V((0, 1, 0)), V((1, 0, 0)),
+        for c in claws(f"PG_HClaw{tg}", V((s * 0.160, -0.102, 0.019)), V((0, 1, 0)), V((1, 0, 0)),
                        (0.020, 0.026, 0.028, 0.026, 0.018), 0.012, 0.0062, m_claw):
             set_group(c, solid(f"leg_B_{tg}"))
             parts.append(c)
@@ -347,7 +348,8 @@ def build():
 
     parts.append(sc)
     parts.extend(leg_parts)
-    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_Pangolin", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_Pangolin", STEM,
+                                    style=dict(head=1.45, muzzle=0.84, leg=0.88, leg_thick=1.25, width=1.18, height=1.10, length=0.88, eye=1.35, tris=9000, lift=1.18, vivid=1.2))
     stats["scales"] = n_sc
     previews(STEM, (0, -0.12, 0.22), 1.75,
              closeups=[((0, 0.40, 0.20), 135, 12, 0.42), ((0, 0.32, 0.20), 180, 8, 0.45), ((0, 0.0, 0.30), 70, 35, 0.60)])

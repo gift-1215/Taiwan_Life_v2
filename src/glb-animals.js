@@ -24,7 +24,7 @@ const MODEL_SCALES = {
   salmon: 0.86,
   frog: 0.74,
   hare: 1.24,
-  pangolin: 0.94,
+  pangolin: 1.1,
   civet: 0.96,
   leopardcat: 1.22,
   bear: 1.5,
