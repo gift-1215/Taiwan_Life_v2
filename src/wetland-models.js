@@ -14,9 +14,18 @@ function joint(parent,x,y,z) {
   return group;
 }
 
+// The same flat facets as the other animals; eyes stay round.
+function facet(model) {
+  model.traverse(mesh=>{
+    if(!mesh.isMesh || mesh.userData.round) return;
+    mesh.geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+    mesh.geometry.computeVertexNormals();
+  });
+}
+
 // Cross sections run from the rear of the body to the face.
 function sculpt(parent,sections,palette,speckle=0) {
-  const detail=20, positions=[], colors=[], indices=[];
+  const detail=12, positions=[], colors=[], indices=[];
   const tones=palette.map(color=>new THREE.Color(color)), random=randomFrom(171);
   for(const [index,[z,y,width,height]] of sections.entries()){
     for(let i=0;i<detail;i++){
@@ -58,16 +67,18 @@ export function mudskipper() {
     fins.push({fin,side});
     oval(body,'#88745b',[side*.052,.088,.172],[.040,.044,.038]);
     oval(body,'#c8b087',[side*.057,.110,.180],[.033,.032,.030]);
-    oval(body,'#272523',[side*.064,.114,.202],[.022,.022,.015]);
-    oval(body,'#fff5cf',[side*.060,.124,.211],[.007,.007,.005]);
+    oval(body,'#272523',[side*.064,.114,.202],[.022,.022,.015]).userData.round=true;
+    oval(body,'#fff5cf',[side*.060,.124,.211],[.007,.007,.005]).userData.round=true;
     twig(body,'#524333',[side*.064,.008,.260],[side*.038,-.002,.272],.007,true);
-    for(const [i,z] of [-.21,-.155,-.10,-.045,.01,.065,.12,.165].entries()){
-      const y=.014+.022*(i%2);
-      const x=(.048+Math.sin(i*.42)*.042)*side;
-      oval(body,i%2?'#99bdbd':'#a8bba7',[x,y,z],[.009,.008,.015]);
+    // Periophthalmus modestus is told by the dusky bars leaning across its plain brown side.
+    for(const [i,z] of [-.200,-.140,-.080,-.018,.046,.108].entries()){
+      const width=[.054,.066,.076,.084,.090,.092][i];
+      const bar=oval(body,i%2?'#5e4e3b':'#54452f',[side*width*.80,.020-.006*(i%2),z],[.026,.046-.009*(i%2),.0115]);
+      bar.rotation.set(side*.02,side*-.12,side*-.42); bar.rotation.x=.42;
     }
   }
-  model.scale.setScalar(.86);
+  facet(model);
+  model.scale.setScalar(.92);
   batchSculpture(model,false);
   attachBodyColliders(model);
   return {model,body,tail,fins,dorsal};
@@ -81,8 +92,8 @@ export function fiddlerCrab(major) {
   for (const side of sides){
     const stem=[side*.052,.038,.094], end=[side*.072,.132,.118];
     twig(body,'#8b644d',stem,end,.013);
-    oval(body,'#2d2421',end,[.021,.018,.018]);
-    oval(body,'#f4d0a8',[side*.074,.138,.134],[.006,.006,.004]);
+    oval(body,'#2d2421',end,[.024,.022,.022]).userData.round=true;
+    oval(body,'#fff3df',[side*.076,.140,.137],[.007,.007,.005]).userData.round=true;
     for (let i=0;i<4;i++){
       const z=.068-i*.046, leg=joint(body,side*.132,-.008,z);
       const reach=.128-.010*Math.abs(i-1), toe=joint(leg,side*reach,-.010,.048-i*.042);
@@ -96,8 +107,8 @@ export function fiddlerCrab(major) {
     const arm=joint(body,side*.135,.006,.078), claw=joint(arm,side*.082*g,.014,.068*g);
     twig(arm,'#b17b54',[0,0,0],claw.position.toArray(),.032*g);
     claw.scale.setScalar(g);
-    const palmColor=side===major?'#f3b87e':'#c48e66';
-    const fingerColor=side===major?'#ffebcb':'#dfb48c';
+    const palmColor=side===major?'#e8793f':'#c9764a';
+    const fingerColor=side===major?'#fff1dc':'#e6c39c';
     oval(claw,palmColor,[side*.056,.024,.078],[.086,.056,.106]).rotation.y=side*.24;
     const jaw=joint(claw,side*.028,.004,.114);
     twig(jaw,fingerColor,[0,0,0],[side*.016,-.014,.095],.020);
@@ -106,7 +117,8 @@ export function fiddlerCrab(major) {
     twig(claw,fingerColor,[side*.106,.032,.184],[side*.058,.022,.264],.014,true);
     arms.push({arm,jaw,side,big:side===major});
   }
-  model.scale.setScalar(.80);
+  facet(model);
+  model.scale.setScalar(.90);
   batchSculpture(model,false);
   attachBodyColliders(model);
   return {model,body,arms,legs};
