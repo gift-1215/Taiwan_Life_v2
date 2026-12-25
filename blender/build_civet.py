@@ -177,7 +177,8 @@ def build():
         set_group(e, solid("head"))
         parts.append(e)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_Civet", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Taiwan_Civet", STEM,
+                                    style=dict(head=1.55, muzzle=0.76, leg=0.78, leg_thick=1.35, width=1.28, height=1.14, length=0.84, neck=0.78, neck_thick=1.35, eye=1.05, tris=2800, lift=1.16, vivid=1.2, join=0.2))
     previews(STEM, (0, -0.20, 0.30), 2.25,
              closeups=[((0, 0.56, 0.42), 150, 8, 0.40), ((0, 0.56, 0.42), 180, 4, 0.32), ((0, 0.50, 0.44), 90, 4, 0.42)])
     return stats
