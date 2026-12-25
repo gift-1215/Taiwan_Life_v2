@@ -114,7 +114,7 @@ def build():
     paint_part(body, body_colour, 256, 768)
     set_group(body.ob, chain_of(BONES, ["pelvis", "spine_mid", "chest", "neck", "head"], 0.07))
     parts.append(body)
-    m_claw = mat_basic("BR_Claw", color="#3a3632", rough=0.45, spec=0.35)
+    m_claw = mat_basic("BR_Claw", color="#6b6258", rough=0.45, spec=0.35)
     for s, tg in ((-1, "L"), (1, "R")):
         for front in (True, False):
             pts, rad = leg_points(s, front)
@@ -124,14 +124,14 @@ def build():
             set_group(lg.ob, chain_of(BONES, names, 0.05))
             parts.append(lg)
             # five claws, long and curved on the front paws
-            tip_y = pts[-1].y + 0.02
+            tip_y = pts[-1].y - 0.012
             for k in range(5):
                 xo = s * 0.184 + (k - 2) * 0.030
                 L = 0.058 if front else 0.034
                 base = V((xo, tip_y - 0.012, 0.030))
                 cl = tube(f"BR_Claw{tg}{'F' if front else 'B'}{k}",
                           [base, base + V((0, L * 0.6, -0.004)), base + V((0, L, -0.024))],
-                          [0.010, 0.007, 0.0015], nseg=8, per_seg=2, subdiv=0)
+                          [0.014, 0.010, 0.003], nseg=8, per_seg=2, subdiv=0)
                 cl.ob.data.materials.append(m_claw)
                 set_group(cl.ob, solid(names[-1]))
                 parts.append(cl)
@@ -166,7 +166,8 @@ def build():
         set_group(e, solid("head"))
         parts.append(e)
 
-    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_BlackBear", STEM)
+    mesh_ob, rig, stats = finalize(parts, BONES, "Formosan_BlackBear", STEM,
+                                    style=dict(head=1.46, muzzle=0.8, leg=0.7, leg_thick=1.18, width=1.22, height=1.1, length=0.86, neck=0.85, neck_thick=1.15, eye=1.15, tris=2800, lift=1.12, vivid=1.1, floor="#1f1b18", join=0.32))
     previews(STEM, (0, 0.15, 0.50), 2.5,
              closeups=[((0, 0.80, 0.72), 150, 8, 0.80), ((0, 0.62, 0.50), 180, 4, 1.0), ((0, 0.40, 0.08), 120, 10, 0.55)])
     return stats

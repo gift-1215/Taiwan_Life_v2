@@ -27,7 +27,7 @@ const MODEL_SCALES = {
   pangolin: 0.94,
   civet: 0.96,
   leopardcat: 0.98,
-  bear: 1.24,
+  bear: 1.5,
   turtle: 1.45,
   whale: 4.85,
   spoonbill: 1.04,
