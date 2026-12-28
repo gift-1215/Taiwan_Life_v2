@@ -642,3 +642,16 @@ button .icon { pointer-events: none; }
   .tree-find { grid-template-columns: 46px 1fr; gap: 9px; margin-bottom: 6px; padding: 6px 9px 6px 7px; } .tree-find .portrait { width: 46px; height: 46px; } .tree-find p { font-size: 12.5px; line-height: 1.5; }
   .scrim[data-type="feather"] .trait { margin-bottom: 7px; padding: 5px 9px; font-size: 12.5px; }
 }
+
+/* 雲端存檔 */
+.settings-row > .button { flex: none; }
+.cloud-facts { margin: 0 0 14px; padding-left: 19px; color: #506b61; font-size: 13px; line-height: 1.7; }
+.cloud-status { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; padding: 12px; border-radius: 14px; background: #eef4e6; }
+.cloud-status .icon { flex: none; width: 22px; height: 22px; }
+.cloud-status span { min-width: 0; }
+.cloud-status strong { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; }
+.cloud-status small, .cloud-side small { color: #506b61; font-size: 13px; }
+.cloud-side { margin-bottom: 10px; padding: 12px 14px 14px; border: 1px solid #dae6d9; border-radius: 16px; background: #fdfdf6; }
+.cloud-side h3 { margin: 0 0 4px; font-size: 15px; }
+.cloud-side p { margin: 0 0 2px; font-size: 14px; line-height: 1.6; }
+.cloud-side .button { margin-top: 10px; }

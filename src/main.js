@@ -14,6 +14,8 @@ import { NatureAudio } from './audio.js';
 import { PhotoStore } from './store.js';
 import { PAPER, drawMap, onPaper, pinOf, spread } from './map.js';
 import { loadAnimals } from './critters/index.js';
+import { CloudSave, cloudPossible } from './cloud/index.js';
+import { cloudPanel, cloudRow, erasePanel, leavePanel } from './cloud/panel.js';
 
 const app = document.getElementById('app'), select = id => document.getElementById(id);
 let stored; try { stored = localStorage.getItem(SAVE_KEY); } catch { /* Storage can be disabled by the browser. */ }
@@ -350,15 +352,16 @@ function finish() {
   if (state.finished || activeModal || tab !== 'home' || celebrating || nextHabitat(state)) return; state.finished = true; const days = Math.max(1, Math.ceil((Date.now() - firstRestored(state)) / 86_400_000));
   openModal('雲霧都散了', `<div class="finale-faces">${HABITATS.map(({ animal }) => portrait('animal', animal)).join('')}</div><p class="species-fact">${days} 天裡，你把牠們的家一個個找了回來，拍下 ${Object.keys(state.photos).length} 種行為。謝謝你，調查員。</p><p class="species-fact">島還會繼續長大。現在可以用生命力長出年輪，每一圈都讓整座島更有活力。</p><button class="button primary full" data-action="dismiss">繼續在島上散步</button>`, 'finale'); save();
 }
-const openSettings = () => openModal('遊戲設定', `<div class="settings-row"><div><strong>自然聲景</strong><small>開啟風聲與鳥鳴</small></div><button class="switch" role="switch" aria-checked="${state.settings.sound}" aria-label="自然聲景" data-action="sound"></button></div>
+const openSettings = () => openModal('遊戲設定', `${cloudRow(cloud)}<div class="settings-row"><div><strong>自然聲景</strong><small>開啟風聲與鳥鳴</small></div><button class="switch" role="switch" aria-checked="${state.settings.sound}" aria-label="自然聲景" data-action="sound"></button></div>
     <div class="settings-row"><div><strong>減少動態</strong><small>省略雲霧散開的動畫，放慢海浪和草木</small></div><button class="switch" role="switch" aria-checked="${state.settings.reducedMotion}" aria-label="減少動態" data-action="reduce"></button></div>
     <p class="panel-hint">島嶼會自動存檔。離開時生命力以 ${OFFLINE_PERCENT}% 的速度累積，最多 8 小時。</p><div class="settings-actions"><button class="button outline" data-action="export">${icon('download')} 匯出進度</button><button class="button outline" data-action="import">${icon('book')} 匯入進度</button></div><button class="reset-link" data-action="confirm-reset">重新開始遊戲</button>`, 'settings');
 function markRead(key) { if (!state.unreadPhotos.includes(key)) return; state.unreadPhotos = state.unreadPhotos.filter(id => id !== key); app.querySelector(`.photo-card[data-id="${key.replace('pair:', '')}"] .pending-dot`)?.remove(); refreshStats(); save(); }
+const ELSEWHERE = '<p class="hint-box">這張照片的圖片留在拍下它的那台裝置上。</p>';
 function showPhoto(key) {
   const photo = state.photos[key]; if (!photo) return; markRead(key); const { title, note } = behaviorOf(photo);
-  openModal(`${getAnimal(photo.animal).name} · ${title}`, `<div class="instant-paper photo-print">${paper(pictureOf(key, photo), `${getAnimal(photo.animal).name} ${title}`, 'photo-large')}<div class="paper-caption photo-detail">${starsMarkup(photo.stars)}<span>${dateString(photo.takenAt)}${photo.phase ? ` · ${timeModes[photo.phase][1]}` : ''}</span></div></div><div class="photo-note"><p>${note}</p></div>${photo.stars < 3 ? `<button class="button outline full" data-action="photograph" data-id="${photo.animal}">${icon('camera')} 再拍一張更好的</button>` : ''}<button class="button primary full" data-action="download-photo" data-id="${key}">${icon('download')} 下載照片</button>`);
+  openModal(`${getAnimal(photo.animal).name} · ${title}`, `<div class="instant-paper photo-print">${paper(pictureOf(key, photo), `${getAnimal(photo.animal).name} ${title}`, 'photo-large')}<div class="paper-caption photo-detail">${starsMarkup(photo.stars)}<span>${dateString(photo.takenAt)}${photo.phase ? ` · ${timeModes[photo.phase][1]}` : ''}</span></div></div><div class="photo-note"><p>${note}</p></div>${photo.stars < 3 ? `<button class="button outline full" data-action="photograph" data-id="${photo.animal}">${icon('camera')} 再拍一張更好的</button>` : ''}${pictureOf(key, photo) ? `<button class="button primary full" data-action="download-photo" data-id="${key}">${icon('download')} 下載照片</button>` : ELSEWHERE}`);
 }
-function showPair(id) { const pair = state.pairs[id]; if (!pair) return; markRead(`pair:${id}`); const names = pair.animals.map(animal => getAnimal(animal).name).join('和'); openModal(names, `<div class="instant-paper photo-print">${paper(pictureOf(`pair:${id}`, pair), names, 'photo-large')}<div class="paper-caption photo-detail"><strong>同框照</strong><span>${dateString(pair.takenAt)}</span></div></div><button class="button primary full" data-action="download-pair" data-id="${id}">${icon('download')} 下載照片</button>`); }
+function showPair(id) { const pair = state.pairs[id]; if (!pair) return; markRead(`pair:${id}`); const names = pair.animals.map(animal => getAnimal(animal).name).join('和'); openModal(names, `<div class="instant-paper photo-print">${paper(pictureOf(`pair:${id}`, pair), names, 'photo-large')}<div class="paper-caption photo-detail"><strong>同框照</strong><span>${dateString(pair.takenAt)}</span></div></div>${pictureOf(`pair:${id}`, pair) ? `<button class="button primary full" data-action="download-pair" data-id="${id}">${icon('download')} 下載照片</button>` : ELSEWHERE}`); }
 
 // ------------------------------------------------------------ 全島地圖
 function openMap() {
@@ -439,6 +442,16 @@ let replacingStorage = false;
 async function replaceSave(replacement) {
   replacingStorage = true; await pictures.clear(); if (replacement) { for (const [key, photo] of Object.entries(replacement.photos)) if (photo.image) pictures.set(key, photo.image); for (const pair of Object.values(replacement.pairs)) if (pair.image) pictures.set(`pair:${pair.id}`, pair.image); await pictures.write(() => {}); localStorage.setItem(SAVE_KEY, serialize(replacement, pictures.kept ? null : pictureOf0)); } else localStorage.removeItem(SAVE_KEY); location.reload();
 }
+// The island from the cloud. Pictures stay where they were taken: those that still belong to a photo in it are kept.
+async function adoptSave(next, done) {
+  if (!next) { replacingStorage = true; await pictures.clear(); localStorage.removeItem(SAVE_KEY); done(); location.reload(); return; }
+  next.settings = { ...state.settings }; const text = serialize(next); replacingStorage = true;
+  for (const [key, photo] of Object.entries(state.photos)) if (next.photos[key]?.takenAt !== photo.takenAt) await pictures.drop(key); for (const [id, pair] of Object.entries(state.pairs)) if (next.pairs[id]?.takenAt !== pair.takenAt) await pictures.drop(`pair:${id}`);
+  localStorage.setItem(SAVE_KEY, text); done(); try { sessionStorage.setItem('taiwan-life-moved', '1'); } catch { /* only a message */ } location.reload();
+}
+const cloud = cloudPossible() ? new CloudSave({ state, adopt: adoptSave, changed: () => { if (activeModal === 'cloud') showCloud(); else if (activeModal === 'settings') openSettings(); } }) : null;
+const showCloud = () => openModal(cloud.choice ? '接著玩哪一座島？' : '雲端存檔', cloudPanel(cloud, restoredCount(state) > 0), 'cloud');
+function openCloud() { cloud.problem = ''; showCloud(); if (!cloud.backend) cloud.load().catch(() => {}); }
 // The camera, already following one animal of this kind when there is one to follow.
 function photograph(id) { if (activeModal) closeModal(); closeMap(); if (tab !== 'photo') setTab('photo'); const key = scene?.nearestSubject(id); if (key) scene.follow(key); }
 
@@ -464,7 +477,9 @@ const actions = {
   'collect-heart': collectHeart, shoot, 'clear-litter': removeLitter, 'show-photo': showPhoto, 'show-pair': showPair, 'download-photo': key => { const photo = state.photos[key]; if (photo) download(pictureOf(key, photo), `咱的島嶼-${getAnimal(photo.animal).name}-${photo.takenAt}.jpg`); }, 'download-pair': id => { const pair = state.pairs[id]; if (pair) download(pictureOf(`pair:${id}`, pair), `咱的島嶼-同框照-${pair.takenAt}.jpg`); },
   settings: openSettings, dismiss: closeModal, reduce: () => { state.settings.reducedMotion = !state.settings.reducedMotion; save(); openSettings(); }, sound: async () => { if (state.settings.sound) { state.settings.sound = false; await audio.stop(); } else state.settings.sound = await audio.start(); save(); openSettings(); },
   export: () => { save(); const url = URL.createObjectURL(new Blob([serialize(state, pictureOf0)], { type: 'application/json' })); download(url, 'taiwan-life-backup-v2.json'); setTimeout(() => URL.revokeObjectURL(url), 3000); }, import: () => select('backup-file').click(), 'confirm-import': () => { if (pendingImport) replaceSave(pendingImport); },
-  'confirm-reset': () => openModal('重新開始？', '<p class="species-fact">清除這台裝置上的島嶼進度和相簿，從第一個棲地重新開始。</p><div class="settings-actions"><button class="button outline" data-action="settings">保留進度</button><button class="button primary" data-action="reset">重新開始</button></div>', 'reset'), reset: () => replaceSave(null),
+  cloud: openCloud, 'cloud-sign-in': () => cloud.signIn(), 'cloud-now': () => cloud.now(), 'cloud-choose': side => cloud.choose(side), 'cloud-leave': () => openModal('登出', leavePanel, 'cloud-leave'), 'cloud-leave-keep': async () => { await cloud.signOut(); openCloud(); }, 'cloud-leave-clear': async () => { if (!await cloud.signOutAndClear()) toast('還沒存到雲端，所以先不清除。連上網路後再試一次。', 'info', 6000); },
+  'cloud-confirm-erase': () => openModal('刪除雲端資料？', erasePanel, 'cloud-erase'), 'cloud-erase': async () => { const done = await cloud.erase(); openCloud(); if (done) toast('雲端資料已經刪除。', 'check'); },
+  'confirm-reset': () => openModal('重新開始？', `<p class="species-fact">清除這台裝置上的島嶼進度和相簿，從第一個棲地重新開始。${cloud?.signedIn ? '雲端的存檔也會跟著從頭開始。' : ''}</p><div class="settings-actions"><button class="button outline" data-action="settings">保留進度</button><button class="button primary" data-action="reset">重新開始</button></div>`, 'reset'), reset: () => { cloud?.restart(); replaceSave(null); },
 };
 
 // ------------------------------------------------------------ input
@@ -528,10 +543,11 @@ const callbacks = {
   if (state.migrated) { state.migrated = false; openModal('島變大了', '<p class="species-fact">這次更新把臺灣轉成橫的，地圖大了很多，動物也重新畫過。你找回的家、照片和圖鑑都還在。</p><p class="species-fact">生命力改用 a、b、c 計數，數字重新算過；接下來照著順序，一次找回一個新的家。</p><button class="button primary full" data-action="dismiss">去看看新的島</button>', 'welcome'); save(); }
   else if (timeAway > 5 * 60_000 && offline > 0n) { const hours = Math.floor(timeAway / 3_600_000), minutes = Math.floor(timeAway / 60_000) % 60; openModal('歡迎回來', `<p class="species-fact">你離開了${hours ? ` ${hours} 小時` : ''}${minutes || !hours ? ` ${minutes} 分鐘` : ''}，島上的動植物都好好的。</p><p class="returned">${sticker('leaf')} 生命力 +${formatAmount(offline)}</p><button class="button primary full" data-action="dismiss">回到島上</button>`, 'welcome'); }
   if (returned.printed) printed(returned.printed); if (returned.passage) announcePassage(returned.passage);
-  setInterval(() => { if (document.hidden || replacingStorage) return; checkProgress(); refreshStats(); if (++ticks % 16 === 0) save(); }, 250);
+  try { if (sessionStorage.getItem('taiwan-life-moved')) { sessionStorage.removeItem('taiwan-life-moved'); toast('接上雲端的進度了。', 'cloud', 5000); } } catch { /* only a message */ } cloud?.resume();
+  setInterval(() => { if (document.hidden || replacingStorage) return; checkProgress(); refreshStats(); if (++ticks % 16 === 0) { save(); cloud?.tick(); if (cloud?.choice && !activeModal && tab === 'home') openCloud(); } }, 250);
 })();
 window.addEventListener('resize', () => refreshInsets(true)); window.addEventListener('pagehide', () => { if (!replacingStorage) { checkProgress(); save(); } });
-document.addEventListener('visibilitychange', () => { if (replacingStorage) return; if (document.hidden) state.fieldHearts = {}; checkProgress(); refreshStats(); save(); if (document.hidden) audio.stop(); else if (state.settings.sound) audio.start().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (replacingStorage) return; if (document.hidden) state.fieldHearts = {}; checkProgress(); refreshStats(); save(); if (document.hidden) cloud?.leaving(); else cloud?.back(); if (document.hidden) audio.stop(); else if (state.settings.sound) audio.start().catch(() => {}); });
 if (state.settings.sound) window.addEventListener('pointerdown', () => audio.start().catch(() => {}), { once: true });
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
-if (import.meta.env.DEV) window.taiwanLife = { state, get scene() { return scene; }, save, refresh: refreshStats, check: checkProgress };
+if (import.meta.env.DEV) window.taiwanLife = { state, cloud, get scene() { return scene; }, save, refresh: refreshStats, check: checkProgress };

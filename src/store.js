@@ -12,6 +12,7 @@ export class PhotoStore {
   get kept() { return !!this.base; }
   get(key) { return this.cache.get(key) ?? null; }
   set(key, image) { this.cache.set(key, image); this.write(store => store.put(image, key)); }
+  drop(key) { this.cache.delete(key); return this.write(store => store.delete(key)); }
   clear() { this.cache.clear(); return this.write(store => store.clear()); }
   write(work) { if (!this.base) return Promise.resolve(); return new Promise(resolve => { try { const job = this.base.transaction(TABLE, 'readwrite'); work(job.objectStore(TABLE)); job.oncomplete = job.onerror = job.onabort = () => resolve(); } catch { resolve(); } }); }
 }

@@ -10,7 +10,8 @@ export default defineConfig({
   plugins: [{
     name: 'forest-offline',
     generateBundle(_, bundle) {
-      const files = Object.keys(bundle).filter(name => !name.endsWith('.map') && name !== 'index.html'), still = ['icon.svg', 'manifest.webmanifest'];
+      // Signing in needs the network anyway, so its code is not kept for playing offline.
+      const files = Object.keys(bundle).filter(name => !name.endsWith('.map') && name !== 'index.html' && !/(^|\/)firebase-/.test(name)), still = ['icon.svg', 'manifest.webmanifest'];
       const version = hash([...files, readFileSync('index.html'), ...still.map(name => readFileSync(`public/${name}`))]);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
 const CACHE='taiwan-life-${version}';

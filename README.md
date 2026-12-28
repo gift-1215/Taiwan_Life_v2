@@ -30,6 +30,7 @@
 | `src/critters/` | 動物的模型、骨架和動作；`animals.bin` 是打包好的模型和貼圖 |
 | `src/scene.js`、`camera.js` | 畫面、鏡頭、滑動、拍照 |
 | `src/main.js`、`map.js`、`store.js` | 介面、全島地圖、照片存放（瀏覽器的 IndexedDB） |
+| `src/cloud/`、`firebase/` | Google 登入和雲端存檔；`firebase/firestore.rules` 是資料庫的權限規則 |
 | `tools/animals/` | 用 Blender 做出動物的程式，見下 |
 
 所有動物只會朝著頭的方向前進，轉彎有速度上限，飛行沿著曲線走。`tests/life.test.mjs` 讓全島跑四分鐘，檢查沒有動物倒退、橫移或離開地面，也不會疊在一起、原地踏步、穿過灌木和岩石，或走進水裡。
@@ -69,6 +70,16 @@ npm start
 ## 網站
 
 推上 `main` 之後，`.github/workflows/deploy.yml` 會自動測試、打包，再更新 <https://gift-1215.github.io/Taiwan_Life_v2/>。測試沒過就不會更新，網站維持上一版。第一次使用前，要在 repo 的 Settings → Pages 把 Source 選成「GitHub Actions」。
+
+## 登入和雲端存檔
+
+登入是選配，用 Firebase（專案 `taiwan-life-7af15`）的 Google 登入和 Firestore。沒登入的人不會連到 Firebase。遊戲一直用裝置上的存檔，登入後每 2 分鐘、離開畫面時，有新進度才存一份到雲端的 `saves/{使用者代號}`。照片的圖片不上傳。
+
+- 每次存檔版本號加一，資料庫規則只收下一版，兩台裝置不會互相蓋掉。兩邊都有新進度時，由玩家選要留哪一座島。
+- 規則改在 `firebase/firestore.rules`，改完要到 Firebase 主控台的 Firestore →「規則」貼上並發布，推上 GitHub 不會自動生效。
+- 換網址時，要把新網域加進 Firebase 的 Authentication → 設定 → 授權網域。
+- 收集的資料有變動時，要一起更新 `public/privacy.html`。
+- `tests/cloud.test.mjs` 用假的雲端檢查換裝置、斷線、衝突、共用電腦和刪除資料。
 
 ## 造型與棲地參考
 

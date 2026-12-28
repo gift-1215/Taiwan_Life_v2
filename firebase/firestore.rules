@@ -1,0 +1,24 @@
+rules_version = '2';
+
+// 每個玩家只能讀寫、刪除自己的存檔，其他一律拒絕。
+// 修改後要到 Firebase 主控台 → Firestore → 規則 貼上並發布，推上 GitHub 不會自動生效。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /saves/{uid} {
+      function mine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function tidy() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['save', 'homes', 'photos', 'rank', 'revision', 'savedAt'])
+          && data.save is string && data.save.size() > 0 && data.save.size() < 100000
+          && data.homes is int && data.photos is int && data.rank is int
+          && data.revision is int && data.savedAt == request.time;
+      }
+      allow get, delete: if mine();
+      allow create: if mine() && tidy() && request.resource.data.revision == 1;
+      // 只能接在現有的下一版，兩台裝置才不會互相蓋掉。
+      allow update: if mine() && tidy() && request.resource.data.revision == resource.data.revision + 1;
+    }
+  }
+}

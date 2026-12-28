@@ -6,6 +6,7 @@ import { build } from 'vite';
 
 const name = process.argv[2] ?? `Taiwan-Life-${new Date().toISOString().slice(0, 10)}`;
 const work = 'node_modules/.single-file';
+process.env.VITE_CLOUD = 'off'; // a file on somebody's desk has no address Google would sign in to
 // Everything the code asks for, the animals and the pictures in the guide too, is written into the script itself.
 await build({ logLevel: 'warn', build: { outDir: work, emptyOutDir: true, assetsInlineLimit: () => true, cssCodeSplit: false, chunkSizeWarningLimit: 20_000, rolldownOptions: { output: { codeSplitting: false } } } });
 
