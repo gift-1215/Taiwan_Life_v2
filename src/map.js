@@ -17,6 +17,8 @@ export function drawMap(canvas, restored) {
   const small = document.createElement('canvas'), pen = small.getContext('2d'); small.width = Math.round(WIDE / 4); small.height = Math.round(TALL / 4); pen.fillStyle = '#e8e4d8'; pen.fillRect(0, 0, small.width, small.height);
   for (const [x, z, region] of field()) { const id = SITE_ORDER[region], open = restored.has(id); if (!open) continue; pen.fillStyle = PALETTE[id][noise(x * .06, z * .06, 8) > .55 ? 1 : 0]; pen.fillRect(Math.round((-z - 4 - EAST) / 4), Math.round((x - BOUNDS.x0 + 10) / 4), 1, 1); }
   c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(small, 0, 0, width, height);
+  // Laid over itself a little out of place, again and again, until no square is left.
+  for (let i = 1; i <= 24; i++) { const a = i * 2.4, r = Math.sqrt(i / 24) * 15; c.globalAlpha = 1 / (i + 1); c.drawImage(small, Math.cos(a) * r, Math.sin(a) * r, width, height); } c.globalAlpha = 1;
   c.restore();
   // Heaps of cloud over what is still to be found.
   for (const [x, z, region] of field()) { if (restored.has(SITE_ORDER[region]) || (x / 4 + z / 4) % 3 || landDistance(x, z) < 5) continue; const [px, pz] = put(x + noise(x, z, 3) * 6, z + noise(z, x, 4) * 6), r = (5 + noise(x, z, 9) * 5) * k; c.fillStyle = '#ffffffd9'; c.beginPath(); c.ellipse(px, pz, r, r * .72, 0, 0, 6.3); c.fill(); }

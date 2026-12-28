@@ -57,7 +57,7 @@ const range = [
   [120.88,23.00, 36,22,10,-4],[120.76,22.62, 25,12,-2,-12],[120.80,22.32, 13,4,-8,-16],[120.82,22.14, 6,-4,-14,-20],
 ].map(([lon, lat, ...r]) => ({ at: mapPoint(lon, lat), r }));
 // Summits that rise above the highest terrace: [x, z, radius, height].
-export const PEAKS = [[17, 4, 15, 13], [-104, -57, 13, 11], [124, 20, 11, 9]];
+export const PEAKS = [[9, -12, 12.5, 12], [-104, -57, 13, 11], [124, 20, 11, 9]];
 // The ground with the summits on it: what a camera or a bird has to stay clear of. (Same slope as makePeaks in flora.js, `slack` makes them a little wider.)
 export function surfaceAt(x, z, slack = 1.14) { let y = groundAt(x, z); for (const [px, pz, r, h] of PEAKS) { const t = Math.hypot(x - px, z - pz) / (r * slack); if (t < 1) y = Math.max(y, STEPS[Math.max(1, stepAt(px, pz))] - .6 + h * (1 - (t * t * .32 + t * .68))); } return y; }
 const outliers = [
@@ -76,7 +76,7 @@ export const SITES = {
   'fern-ridge': { lon: 120.63, lat: 22.46, step: 1, lift: .7, outline: shape([[-15,1],[-13,-7],[-5,-12],[5,-13],[13,-9],[16,-2],[14,6],[7,11],[-2,12],[-11,8]]) },
   cape: { lon: 120.785, lat: 22.06, step: 0, lift: 1.1, outline: shape([[-18,0],[-15,-7],[-6,-10],[5,-10],[14,-7],[17,0],[13,6],[5,9],[-6,9],[-15,6]]) },
   'log-valley': { lon: 121.02, lat: 22.88, step: 0, lift: 1.2, outline: shape([[-18,2],[-16,-6],[-8,-11],[2,-12],[12,-10],[17,-3],[16,5],[9,10],[-1,12],[-11,10]]) },
-  rift: { lon: 121.435, lat: 23.76, step: 0, lift: .7, outline: shape([[-19,0],[-16,-7],[-6,-10],[6,-10],[16,-7],[19,0],[15,7],[5,10],[-6,10],[-15,7]]) },
+  rift: { lon: 121.418, lat: 23.665, step: 0, lift: .7, outline: shape([[-19,0],[-16,-7],[-6,-10],[6,-10],[16,-7],[19,0],[15,7],[5,10],[-6,10],[-15,7]]) },
   gorge: { lon: 121.515, lat: 24.19, step: 2, lift: .8, outline: shape([[-17,1],[-15,-8],[-6,-12],[4,-13],[14,-9],[17,0],[14,7],[5,11],[-5,11],[-14,8]]) },
   mist: { lon: 121.47, lat: 24.68, step: 2, lift: .6, outline: shape([[-17,0],[-15,-7],[-7,-12],[4,-12],[13,-9],[17,-1],[15,7],[6,12],[-5,12],[-14,8]]) },
   'rain-pool': { lon: 121.38, lat: 25.00, step: 1, lift: .5, outline: shape([[-16,0],[-14,-8],[-6,-12],[5,-12],[14,-9],[17,-1],[14,7],[6,12],[-4,12],[-13,8]]) },
@@ -124,15 +124,20 @@ function ridge(k, x, z) {
   for (const { a, b, r } of outliers) strip(...a, ...b, r[k], r[k]);
   return best + (noise(x * .062, z * .062, 40 + k) - .5) * 13;
 }
+const OUTLOOK = .58;
 // Positive where the ground stands at least as high as step `k` (0 is the shore itself).
 export function stepField(k, x, z) {
   const land = landDistance(x, z);
   if (k === 0) return land;
   let value = Math.min(ridge(k - 1, x, z), land - 5 - k * 2.5);
+  // The land in front of a home stays low enough to look over: the view always comes down at the same angle.
+  let open = 99;
+  for (const site of lands) if (k > site.step && z > site.z && near(site, x, z, 22)) open = Math.min(open, Math.max(Math.abs(x - site.x) - site.rx - 2, z - site.z1 - (STEPS[k] - site.floor) / OUTLOOK) + (noise(x * .11, z * .11, 77) - .5) * 3);
+  value = Math.min(value, open);
   for (const site of lands) {
     if (!near(site, x, z, 16)) continue;
-    const around = polygonDistance(site.polygon, x, z) + 4.5 + k * .8;
-    value = k <= site.step ? Math.max(value, around) : Math.min(value, -around - 3);
+    const away = polygonDistance(site.polygon, x, z), around = away + 4.5 + k * .8;
+    value = k <= site.step ? Math.max(value, open < 0 ? Math.min(around, Math.max(away + 1.6, open)) : around) : Math.min(value, -around - 3);
   }
   return value;
 }
@@ -176,7 +181,7 @@ export const REACH = { x0: -252, x1: 252, z0: -150, z1: 142 };
 const salmon = SITES['spring-creek'];
 export const RIVER = [[salmon.x - 1, salmon.z + 9, 1.9],[salmon.x + 2, salmon.z + 16, 1.9],[-93, -9, 2.0],[-88, 1, 2.1],[-84, 9, 2.2],[-86, 18, 2.3],[-83, 27, 2.4],[-79, 36, 2.6],[-80, 46, 2.8],[-76, 55, 3.1],[-73, 63, 3.6],[-71, 72, 4.4]];
 export function riverDistance(x, z) {
-  let best = 99;
+  let best = 99; if (x < -120 || x > -50 || z < -40) return best;
   for (let i = 0; i < RIVER.length - 1; i++) { const [ax, az, ra] = RIVER[i], [bx, bz, rb] = RIVER[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - mix(ra, rb, t)); }
   return best;
 }

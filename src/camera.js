@@ -2,10 +2,12 @@
 // upright gets a taller lens so that one home fills the width of the screen.
 import { MathUtils } from 'three';
 const { clamp, lerp, smoothstep } = MathUtils;
-export const RAD = Math.PI / 180, ZOOM = [.32, 3.6], HOME = 60;
+export const RAD = Math.PI / 180, ZOOM = [.32, 3.6], HOME = 60, TILT = 34 * RAD;
 export function lens(zoom, aspect) {
-  const near = smoothstep(zoom, 1, 2.6), far = 1 - smoothstep(zoom, .34, 1), tall = smoothstep(1.35 - aspect, 0, .9);
-  return { tilt: lerp(lerp(33, 46, far), 24, near) * RAD, fov: lerp(34, 52, tall) * RAD, distance: HOME * lerp(1.0, 1.04, tall) / zoom };
+  // The angle is the same wherever the view goes and however near it is. If it changed, every tree would seem to grow and shrink.
+  // The land is seen through a longer lens than an animal: a tree keeps nearly the same size from the top of the screen to the bottom.
+  const tall = smoothstep(1.35 - aspect, 0, .9), fov = lerp(34, 40, tall) * RAD, close = lerp(34, 52, tall) * RAD;
+  return { tilt: TILT, fov, close, distance: HOME * lerp(1.0, 1.04, tall) / zoom * Math.tan(close / 2) / Math.tan(fov / 2) };
 }
 // How far the camera must look down for nothing on the ground to stand between it and the target.
 export function clearTilt(target, height, tilt, yaw = 0, reach = 46, steepest = 64 * RAD, wide = 0) {

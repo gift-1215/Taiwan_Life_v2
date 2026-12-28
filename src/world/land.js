@@ -1,7 +1,7 @@
 // The ground: flat terraces with clean cliffs, one main colour for each part of the island. Land that has not been
 // found yet is blank paper; when a home comes back its colours spread out from the middle.
 import * as THREE from 'three';
-import { MUD, BOUNDS, POOLS, SEA, SITES, STEPS, TRAIL_WIDTH, getTrails, isSandy, landDistance, noise, polygonDistance, regionDistances, regionOf, riverDistance, shoreHeight, siteAt, siteFloor, terraces, waterLevel } from './geo.js';
+import { MUD, BOUNDS, POOLS, SEA, SITES, STEPS, TRAIL_WIDTH, getTrails, isSandy, landDistance as measureLand, noise, polygonDistance, poolDistance, poolsOf, regionDistances, regionOf, riverDistance, shoreHeight, siteAt, siteFloor, terraces, waterLevel } from './geo.js';
 
 export const REGION_COUNT = Object.keys(SITES).length;
 // [grass, darker grass, cliff, darker cliff, bare ground]
@@ -40,17 +40,17 @@ class Quilt {
   // In patches, so that only the land on the screen is drawn.
   constructor(size = 46) { this.size = size; this.patches = new Map(); }
   // `scale` is how early the colours arrive here, counted at every corner, so they spread as one soft ring.
-  triangle(a, b, c, color, region, scale) {
-    const key = Math.floor((a[0] + b[0] + c[0]) / 3 / this.size) * 100 + Math.floor((a[2] + b[2] + c[2]) / 3 / this.size); let slab = this.patches.get(key); if (!slab) this.patches.set(key, slab = { position: [], color: [], place: [] });
-    for (const [i, p] of [a, b, c].entries()) { slab.position.push(...p); slab.color.push(...(color.corners ? color.corners[i] : color)); slab.place.push(region, ringAt(p[0], p[2], region) * scale); }
+  triangle(a, b, c, color, region, scale, normals) {
+    const key = Math.floor((a[0] + b[0] + c[0]) / 3 / this.size) * 100 + Math.floor((a[2] + b[2] + c[2]) / 3 / this.size); let slab = this.patches.get(key); if (!slab) this.patches.set(key, slab = { position: [], color: [], place: [], normal: [] });
+    for (const [i, p] of [a, b, c].entries()) { slab.position.push(...p); slab.color.push(...(color.corners ? color.corners[i] : color)); slab.place.push(region, ringAt(p[0], p[2], region) * scale); slab.normal.push(normals?.[i]); }
   }
   // A horizontal face, whichever way it was drawn.
-  top(a, b, c, ...rest) { if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) >= 0) this.triangle(a, b, c, ...rest); else this.triangle(a, c, b, ...rest); }
+  top(a, b, c, color, region, scale, normals) { if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) >= 0) this.triangle(a, b, c, color, region, scale, normals); else this.triangle(a, c, b, color, region, scale, normals && [normals[0], normals[2], normals[1]]); }
   mesh(material) {
     const group = new THREE.Group();
-    for (const { position, color, place } of this.patches.values()) {
+    for (const { position, color, place, normal } of this.patches.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setAttribute('place', new THREE.Float32BufferAttribute(place, 2));
-      g.computeVertexNormals(); const mesh = new THREE.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
+      g.computeVertexNormals(); const n = g.getAttribute('normal'); normal.forEach((v, i) => { if (v) n.setXYZ(i, ...v); }); const mesh = new THREE.Mesh(g, material); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
     }
     return group;
   }
@@ -83,10 +83,14 @@ function clip(shape, field) {
 // Cuts a shape into parts by fields tried in turn: [[field, name], …] and what is left over.
 function carve(shape, cuts, rest, emit) { let left = shape; for (const [field, name] of cuts) { if (!left) return; const part = clip(left, field); if (part) emit(part, name); if (part === left) return; left = clip(left, (x, z) => -field(x, z) || 1e-9); } if (left) emit(left, rest); }
 
+// Soft round patches: two turned layers, so no edge runs along the grid.
+const patches = (x, z, k, seed) => noise((x * .81 + z * .59) * k + 3, (z * .81 - x * .59) * k, seed) * .60 + noise((x * .42 - z * .91) * k * 1.7, (z * .42 + x * .91) * k * 1.7 + 5, seed + 31) * .40;
+// A whole cell that an edge runs through is laid in small pieces, so the edge comes out round.
+const pieces = ([[x, z], [x1], [, z1]], n) => { const list = [], s = (x1 - x) / n, t = (z1 - z) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) list.push([[x + i * s, z + j * t], [x + i * s + s, z + j * t], [x + i * s + s, z + j * t + t], [x + i * s, z + j * t + t]]); return list; };
 export function makeLand() {
-  const quilt = new Quilt(), material = regionMaterial();
+  const quilt = new Quilt(), material = regionMaterial({ flatShading: false });
   const centre = shape => [shape.reduce((s, p) => s + p[0], 0) / shape.length, shape.reduce((s, p) => s + p[1], 0) / shape.length];
-  const fill = (shape, height, color, region, near = 1) => { const phase = near, tone = rgb(color); for (let k = 1; k < shape.length - 1; k++) { const tri = [shape[0], shape[k], shape[k + 1]]; if (Math.abs((tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (tri[2][0] - tri[0][0]) * (tri[1][1] - tri[0][1])) < 1e-5) continue; quilt.top(...tri.map(([a, b]) => [a, height(a, b), b]), tone, region, phase); } };
+  const fill = (shape, height, color, region, near = 1, slope = null) => { const phase = near, tone = rgb(color); for (let k = 1; k < shape.length - 1; k++) { const tri = [shape[0], shape[k], shape[k + 1]]; if (Math.abs((tri[1][0] - tri[0][0]) * (tri[2][1] - tri[0][1]) - (tri[2][0] - tri[0][0]) * (tri[1][1] - tri[0][1])) < 1e-5) continue; quilt.top(...tri.map(([a, b]) => [a, height(a, b), b]), tone, region, phase, slope && tri.map(([a, b]) => slope(a, b))); } };
   // A cliff between two heights: a lip of turf, then bands of rock.
   const walls = (list, spec) => {
     const lean = new Map(), key = p => `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
@@ -105,27 +109,37 @@ export function makeLand() {
     for (let i = 0; i < bands.length - 1; i++) {
       const [y1, color] = bands[i], y0 = bands[i + 1][0], o1 = i === 0 ? .10 : lean(y1), o0 = i === 0 ? .10 : lean(y0), at = ([x, z], [nx, nz], y, o) => [x + nx * o, y, z + nz * o], y2 = i === 1 ? y1 + .14 : y1, [a, b, c, d] = [at(p, np, y2, o1), at(q, nq, y2, o1), at(q, nq, y0, o0), at(p, np, y0, o0)];
       const shade = color === grass ? null : color === dark && dark !== rock ? 1 : 0, [cp, cq] = shade === null ? [rgb(color), rgb(color)] : [rockAt(p, shade), rockAt(q, shade)];
-      quilt.triangle(a, b, c, { corners: [cp, cq, cq] }, region, phase); quilt.triangle(a, c, d, { corners: [cp, cq, cp] }, region, phase);
+      // Shaded as one bending face, with the turf rolling over the edge.
+      const face = ([nx, nz], up) => { const l = Math.hypot(1, up); return [-nx / l, up / l, -nz / l]; }, [np1, nq1, nq0, np0] = i === 0 ? [face(np, 1.6), face(nq, 1.6), face(nq, .35), face(np, .35)] : [face(np, .10), face(nq, .10), face(nq, .10), face(np, .10)];
+      quilt.triangle(a, b, c, { corners: [cp, cq, cq] }, region, phase, [np1, nq1, nq0]); quilt.triangle(a, c, d, { corners: [cp, cq, cp] }, region, phase, [np1, nq0, np0]);
       if (i === 0) { const e = at(p, np, y1 - .012, -.30), f = at(q, nq, y1 - .012, -.30); quilt.top(a, b, f, rgb(color), region, phase); quilt.top(a, f, e, rgb(color), region, phase); }
     }
   };
 
   // The open terraces.
   const { nx, nz, step, land, fields } = terraces();
+  const parts = new Map(), partAt = ([x, z]) => { const key = Math.round(x * 6) * 8192 + Math.round(z * 6); let v = parts.get(key); if (v === undefined) parts.set(key, v = regionOf(x, z)); return v; };
+  // Each point is measured once: neighbours share their corners.
+  const coast = new Map(), landDistance = (x, z) => { const key = Math.round((x + 300) * 512) * 262144 + Math.round((z + 200) * 512); let v = coast.get(key); if (v === undefined) coast.set(key, v = measureLand(x, z)); return v; };
   const covered = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const site = siteAt(BOUNDS.x0 + (i + .5) * step, BOUNDS.z0 + (j + .5) * step, step * .8); if (site) covered[j * nx + i] = 1; }
   for (let k = 0; k < STEPS.length; k++) {
-    const above = fields[k + 1], y = STEPS[k], edges = [];
+    const above = fields[k + 1], y = STEPS[k], edges = [], kinds = new Map();
     const height = k ? () => y : (x, z) => Math.max(SEA - .5, shoreHeight(landDistance(x, z), x, z));
-    const patch = (x, z) => noise(x * .075, z * .075, 7) - .60, sand = (x, z) => 3.4 + noise(x * .2, z * .2, 3) * 2 - landDistance(x, z), damp = (x, z) => noise(x * .16, z * .16, 5) - .62, bank = (x, z) => 1.1 - riverDistance(x, z);
-    trace(BOUNDS.x0, BOUNDS.z0, nx, nz, step, fields[k], (shape, i, j) => {
-      const n = j * (nx + 1) + i; if (covered[j * nx + i] || above && above[n] > 0 && above[n + 1] > 0 && above[n + nx + 1] > 0 && above[n + nx + 2] > 0) return;
-      const near = new Set(shape.map(p => regionOf(...p))), cuts = [...near].map(region => [(x, z) => { const d = regionDistances(x, z), own = d[region]; d[region] = Infinity; return Math.min(...d) - own; }, region]), rest = cuts.pop()[1];
+    const patch = (x, z) => patches(x, z, .070, 7) - .565, sand = (x, z) => 3.4 + noise(x * .2, z * .2, 3) * 2 - landDistance(x, z), damp = (x, z) => noise(x * .16, z * .16, 5) - .62, bank = (x, z) => 1.1 - riverDistance(x, z);
+    const lay = (shape, n) => {
+      const near = new Set(shape.map(partAt)), cuts = [...near].map(region => [(x, z) => { const d = regionDistances(x, z), own = d[region]; d[region] = Infinity; return Math.min(...d) - own; }, region]), rest = cuts.pop()[1];
       carve(shape, cuts, rest, (part, region) => {
         const [grass, dark, , , bare] = PALETTE[regionIds[region]], [cx, cz] = centre(part), list = [];
         if (k === 0 && isSandy(cx, cz) && land[n] < 12) list.push([(x, z) => Math.min(sand(x, z), damp(x, z)), SAND[1]], [sand, SAND[0]]);
         list.push([bank, bare], [patch, dark]); carve(part, list, grass, (piece, color) => fill(piece, height, color, region));
       });
+    };
+    trace(BOUNDS.x0, BOUNDS.z0, nx, nz, step, fields[k], (shape, i, j) => {
+      const n = j * (nx + 1) + i; if (covered[j * nx + i] || above && above[n] > 0 && above[n + 1] > 0 && above[n + nx + 1] > 0 && above[n + nx + 2] > 0) return;
+      const whole = shape.length === 4 && fields[k][n] > 0 && fields[k][n + 1] > 0 && fields[k][n + nx + 1] > 0 && fields[k][n + nx + 2] > 0; if (!whole) return lay(shape, n); const shore = k === 0 && land[n] < 12;
+      const kind = p => { const [x, z] = p, key = Math.round(x * 6) * 8192 + Math.round(z * 6); let v = kinds.get(key); if (v === undefined) kinds.set(key, v = partAt(p) * 8 + (patch(x, z) > 0 ? 1 : 0) + (bank(x, z) > 0 ? 2 : 0) + (shore && sand(x, z) > 0 ? 4 : 0)); return v; }, [x, z] = shape[0], h = step / 2, first = kind(shape[0]), crossed = [shape[1], shape[2], shape[3], [x + h, z + h], [x + h, z], [x, z + h], [x + step, z + h], [x + h, z + step]].some(p => kind(p) !== first);
+      if (crossed) for (const piece of pieces(shape, 3)) lay(piece, n); else lay(shape, n);
     }, (p, q) => edges.push([p, q]));
     walls(edges, (x, z) => k === 0 && isSandy(x, z) ? null : [k === 0 ? SEA - 1.1 : k === 1 && isSandy(x, z) ? SEA - .6 : STEPS[k - 1] - .4, y, regionOf(x, z)]);
   }
@@ -148,11 +162,17 @@ export function makeLand() {
     const fine = .8, x0 = site.x0 - 1.2, z0 = site.z0 - 1.2, mx = Math.ceil((site.x1 + 1.2 - x0) / fine), mz = Math.ceil((site.z1 + 1.2 - z0) / fine), inside = new Float32Array((mx + 1) * (mz + 1)), edges = [];
     for (let j = 0; j <= mz; j++) for (let i = 0; i <= mx; i++) inside[j * (mx + 1) + i] = polygonDistance(site.polygon, x0 + i * fine, z0 + j * fine);
     const [grass, dark, , , bare] = PALETTE[site.id], beach = site.id === 'turtle-shore', lagoon = site.id === 'spoonbill-lagoon', mud = MUD[site.id], wet = POOLS[site.id] ? waterLevel(site) : -99, floor = (x, z) => siteFloor(site, x, z);
-    const patch = (x, z) => noise(x * .15, z * .15, 11), spot = (x, z) => noise(x * .28, z * .28, 23), below = level => (x, z) => level - floor(x, z), when = (field, over) => (x, z) => field(x, z) - over;
+    const patch = (x, z) => patches(x, z, .13, 11) + .03, spot = (x, z) => patches(x, z, .24, 23) + .03, below = level => (x, z) => level - floor(x, z), when = (field, over) => (x, z) => field(x, z) - over;
     const cuts = beach ? [[below(SEA + .10), '#eed9a6'], [below(site.floor + .20 + .001), SAND[0]], [when(patch, .60), dark]]
       : lagoon ? [[below(site.floor - .10), '#a9906f'], [(x, z) => 2.4 + noise(x * .3, z * .3, 9) - polygonDistance(site.polygon, x, z), grass], [when(patch, .52), SILT]]
         : [[below(wet), site.id === 'spring-creek' ? '#a4b7b1' : '#93b294'], [below(site.floor - .06), bare], [when(patch, site.id === 'dune' ? .56 : .68), bare], [when(spot, .66), dark]];
-    trace(x0, z0, mx, mz, fine, inside, shape => carve(shape, cuts, lagoon ? bare : grass, (part, color) => fill(part, floor, color, site.region, .6)), (p, q) => edges.push([p, q]));
+    const ground = lagoon ? bare : grass, lay = shape => carve(shape, cuts, ground, (part, color) => fill(part, floor, color, site.region, .6));
+    // Round the water the ground is cut finer and shaded as one slope, so that banks bend instead of breaking.
+    const pools = poolsOf(site.id), slope = (x, z) => { const e = .2, a = (floor(x - e, z) - floor(x + e, z)) / e / 2, b = (floor(x, z - e) - floor(x, z + e)) / e / 2, l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; }, bank = shape => carve(shape, cuts, ground, (part, color) => fill(part, floor, color, site.region, .6, slope));
+    trace(x0, z0, mx, mz, fine, inside, (shape, i, j) => {
+      const x = x0 + i * fine, z = z0 + j * fine, wide = shape.length === 4 && [0, 1, 2, 3].every(k => inside[(j + (k >> 1)) * (mx + 1) + i + (k & 1)] > 0); if (!wide || !pools.some(pool => poolDistance(pool, x + fine / 2 - site.x, z + fine / 2 - site.z) < 1.5)) return lay(shape);
+      const n = 3, s = fine / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) bank([[x + a * s, z + b * s], [x + a * s + s, z + b * s], [x + a * s + s, z + b * s + s], [x + a * s, z + b * s + s]]);
+    }, (p, q) => edges.push([p, q]));
     if (mud) wallow(site, mud);
     walls(edges, (x, z) => [beach || site.step <= 1 && isSandy(x, z) && landDistance(x, z) < 6 ? SEA - .6 : STEPS[site.step] - .4, Math.max(SEA - .9, floor(x, z)), site.region]);
   }
@@ -160,6 +180,8 @@ export function makeLand() {
   // Trails: a worn strip of earth on a bank that climbs each terrace.
   for (const trail of getTrails()) {
     const { points } = trail, half = TRAIL_WIDTH * .86, side = points.map(([x, , z], i) => { const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, w = half * (.86 + noise(x * .5, z * .5, 31) * .34); return [-dz / l * w, dx / l * w]; });
+    // Rounded where it begins and ends.
+    for (const [end, next] of [[0, 1], [points.length - 1, points.length - 2]]) { const [x, y, z] = points[end], [sx, sz] = side[end], away = Math.sign(sz * (points[next][0] - x) - sx * (points[next][2] - z)) || 1, colour = rgb(PALETTE[regionIds[regionOf(x, z)]][4]), at = i => { const a = i / 10 * Math.PI, c = Math.cos(a), s = Math.sin(a) * -away; return [x + sx * c + sz * s, y + .045, z + sz * c - sx * s]; }; for (let i = 0; i < 10; i++) quilt.top(at(i), at(i + 1), [x, y + .045, z], colour, regionOf(x, z), 1); }
     for (let i = 0; i < points.length - 1; i++) {
       const [a, b] = [points[i], points[i + 1]], [s, t] = [side[i], side[i + 1]], region = regionOf((a[0] + b[0]) / 2, (a[2] + b[2]) / 2), [grass, , rock, , bare] = PALETTE[regionIds[region]], phase = 1, up = .045;
       const l = [a[0] + s[0], a[1] + up, a[2] + s[1]], r = [a[0] - s[0], a[1] + up, a[2] - s[1]], m = [b[0] + t[0], b[1] + up, b[2] + t[1]], n = [b[0] - t[0], b[1] + up, b[2] - t[1]];

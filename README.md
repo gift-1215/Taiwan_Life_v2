@@ -25,7 +25,7 @@
 | 位置 | 內容 |
 | --- | --- |
 | `src/game.js`、`missions.js`、`data.js`、`quiz.js`、`terms.js` | 規則、任務、物種資料、題目、節氣 |
-| `src/world/` | 地形、植物、海、雲霧。`mapPoint(經度, 緯度)` 把真實地點換成遊戲座標 |
+| `src/world/` | 地形、植物、海、雲霧。`mapPoint(經度, 緯度)` 把真實地點換成遊戲座標。`flora.js` 是每種植物的造型，`sprout.js` 是做植物的工具（樹冠、樹幹、葉子、花） |
 | `src/life/` | 動物怎麼過日子：走路、游泳、飛行、拜訪鄰居 |
 | `src/critters/` | 動物的模型、骨架和動作；`animals.bin` 是打包好的模型和貼圖 |
 | `src/scene.js`、`camera.js` | 畫面、鏡頭、滑動、拍照 |

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { createAnimal, loadAnimals, painted } from '../src/critters/index.js';
 import { ANIMALS, PLANTS } from '../src/data.js';
 import { plantGeometry } from '../src/world/flora.js';
+import { leafy } from '../src/world/sprout.js';
+
+const leaves = Object.assign(new THREE.MeshLambertMaterial({ vertexColors: true }), { onBeforeCompile: leafy });
 
 const POSE = { salmon: 'swim', dolphin: 'swim', whale: 'swim', turtle: 'rest', bat: 'fly', fiddlercrab: 'rest', mudskipper: 'crutch', eagle: 'perch', magpie: 'perch', barbet: 'perch' };
 const VIEW = { macaque: [.55, .16, 1], hare: [.8, .24, 1], bear: [.75, .22, 1], fiddlercrab: [.35, .55, 1], salmon: [.95, .22, .45], dolphin: [.95, .16, .45], whale: [.92, .30, .5], bat: [.35, .30, 1], turtle: [.8, .75, .85], frog: [.75, .4, 1], eagle: [.6, .12, 1], pheasant: [1, .22, .55], magpie: [1, .2, .5] };
@@ -19,6 +22,6 @@ export async function portraits(only = []) {
     renderer.render(scene, camera); pen.clearRect(0, 0, W, H); pen.drawImage(renderer.domElement, 0, 0, W, H); files[id] = small.toDataURL('image/webp', .9); scene.remove(thing);
   };
   for (const { id } of ANIMALS) { if (only.length && !only.includes(id)) continue; const { model, puppet } = createAnimal(id, { index: 0, seed: 5 }); await painted(); for (let i = 0; i < 70; i++) puppet.update(1 / 60, { act: POSE[id] ?? 'stand', T: 4, speed: 0, turn: 0 }); take(id, model, VIEW[id] ?? [.95, .26, .80]); }
-  for (const { id } of PLANTS) { if (only.length && !only.includes(id)) continue; take(id, new THREE.Mesh(plantGeometry(id, 2), new THREE.MeshLambertMaterial({ vertexColors: true })), [.5, .24, 1]); }
+  for (const { id } of PLANTS) { if (only.length && !only.includes(id)) continue; take(id, new THREE.Mesh(plantGeometry(id, 4), leaves), [.5, .24, 1]); }
   return files;
 }

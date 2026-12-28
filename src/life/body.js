@@ -7,7 +7,7 @@ import { createAnimal } from '../critters/index.js';
 export const { clamp, lerp, smoothstep } = THREE.MathUtils;
 export const TAU = Math.PI * 2, wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-const EATS = { macaque: { nibble: ['fruit', 'paws', 1.15] }, squirrel: { nibble: ['leaf', 'paws', 1.5] }, civet: { nibble: ['fig', 'paws', 1.1] }, bat: { feed: ['fig', [0, -.03, .46], 1.1] }, barbet: { peck: ['fig', 'front', 1.5] } };
+const EATS = { macaque: { nibble: ['fruit', 'paws', 1.15] }, squirrel: { nibble: ['leaf', 'paws', 1.5] }, civet: { nibble: ['fig', 'paws', 1.1] }, bat: { feed: ['fig', [0, -.03, .46], 1.1] }, barbet: { peck: ['sprig', 'front', 1.5] } };
 
 export class Creature {
   constructor(id, index, { seed = 1, home = null } = {}) {

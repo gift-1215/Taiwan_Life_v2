@@ -82,7 +82,7 @@ export class IslandBird extends Flyer {
   }
   stay(first = false) {
     if (!first && this.quarrel()) return;
-    const list = this.spot.ground ? this.life.on : this.life.up, wish = this.wish && list.some(([, , show]) => show === this.wish) ? this.wish : null; let pick = this.random() * list.reduce((s, [, w, show]) => s + w * (wish && show === wish ? 12 : 1), 0); const [act, , show] = list.find(([, w, s]) => (pick -= w * (wish && s === wish ? 12 : 1)) <= 0) ?? list[0], [a, b] = this.life.stay;
+    const fruit = this.spot.fruit !== false, list = this.spot.ground ? this.life.on : this.life.up.filter(([, , show]) => show !== 'fruit' || fruit), wish = this.wish && list.some(([, , show]) => show === this.wish) ? this.wish : null; let pick = this.random() * list.reduce((s, [, w, show]) => s + w * (wish && show === wish ? 12 : 1), 0); const [act, , show] = list.find(([, w, s]) => (pick -= w * (wish && s === wish ? 12 : 1)) <= 0) ?? list[0], [a, b] = this.life.stay;
     if (wish) this.wish = null; this.behaviorKey = show; this.mode = act === 'hop' || act === 'walk' ? 'roam' : 'do'; this.left = (a + this.random() * (b - a)) * (first ? .5 : 1); if (this.mode === 'roam') this.goal = this.crowd.stroll(this); else this.restart(act, this.left);
   }
   // The rest of the flock follows whoever leaves first.
@@ -108,7 +108,7 @@ export class IslandBird extends Flyer {
   done() {
     if (this.wish === (this.id === 'eagle' ? 'soar' : 'fly')) this.todo = 0;
     if (--this.todo > 0 && !(this.mode === 'roam' && this.random() < .1)) { this.stay(); return; }
-    this.wish = null; if (this.id === 'eagle') { this.rise(); return; } this.crowd.moveOn(this);
+    if (this.wish !== 'fruit') this.wish = null; if (this.id === 'eagle') { this.rise(); return; } this.crowd.moveOn(this);
   }
   // 大冠鷲 circles on rising air with hardly a beat.
   rise() { const c = this.crowd.sky(this); this.mode = 'soar'; this.airborne = true; this.circle = { ...c, way: this.random() < .5 ? 1 : -1, r: 9 + this.random() * 4 }; this.left = 34 + this.random() * 26; this.behaviorKey = 'soar'; this.speed = Math.max(this.speed, 1.2); }
