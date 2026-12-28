@@ -1,7 +1,7 @@
 // What a photograph can see of an animal: its real outline in whatever pose it is in, where its face is, and what
 // stands in front of it.
 import * as THREE from 'three';
-import { PROPS, plantGeometry } from '../world/flora.js';
+import { PROPS, plantGeometry, sight } from '../world/flora.js';
 import { surfaceAt } from '../world/geo.js';
 import { world } from '../world/land.js';
 
@@ -22,9 +22,9 @@ export const shapeOf = (c, now, every = .12) => { if (!c.shape || Math.abs(now -
 
 // Plants that bow out of the way of the camera (the same rule as in the shader of world/flora.js).
 export function bowsOut(p, tall, eye, goal) {
-  if (PROPS.has(p.kind)) return false;
+  if (PROPS.has(p.kind) || Math.hypot(p.x - sight.keep.value.x, p.z - sight.keep.value.y) < .1) return false;
   const wx = eye.x - goal.x, wz = eye.z - goal.z, far = Math.max(Math.hypot(wx, wz), .01), rx = p.x - goal.x, rz = p.z - goal.z, t = (rx * wx + rz * wz) / (far * far), off = Math.hypot(rx - wx * t, rz - wz * t), wide = Math.min(tall * .42, 2.6) + (1 - t) * far * .20, s = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-  return s(1.9, 2.7, t * far) * (1 - s(1.02, 1.25, t)) * (1 - s(wide * .9, wide * 1.25, off)) * s(-.4, .3, p.y + tall - (goal.y + (eye.y - goal.y) * t) + .5) > .5;
+  return s(1.9, 2.7, t * far) * (1 - s(1.02, 1.25, t)) * (1 - s(wide * .9, wide * 1.25, off)) * s(-.4, .3, p.y + tall - (goal.y + (eye.y - goal.y) * t) + .5) > .62;
 }
 const solid = new Map();
 const bodyOfPlant = kind => { if (!solid.has(kind)) { const g = plantGeometry(kind, 0), mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); solid.set(kind, { mesh, tall: g.boundingBox.max.y, wide: Math.max(g.boundingBox.max.x, -g.boundingBox.min.x, g.boundingBox.max.z, -g.boundingBox.min.z) }); } return solid.get(kind); };

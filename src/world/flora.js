@@ -2,7 +2,7 @@
 // drawn many times. A plant appears once its part of the island is back, and more come as a home is cared for.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MUD, BOUNDS, ISLES, PEAKS, POOLS, RIVER, SITES, STEPS, isSandy, landDistance, noise, openGround, polygonDistance, poolDistance, poolsOf, randomFrom, regionOf, riverDistance, siteAt, siteFloor, stepAt, terraces, trailAt } from './geo.js';
+import { MUD, groundAt, surfaceAt, BOUNDS, ISLES, PEAKS, POOLS, RIVER, SITES, STEPS, isSandy, landDistance, noise, openGround, polygonDistance, poolDistance, poolsOf, randomFrom, regionOf, riverDistance, siteAt, siteFloor, stepAt, terraces, trailAt } from './geo.js';
 import { REGION_COUNT, world } from './land.js';
 
 const TAU = Math.PI * 2, { sin, cos, max, min, hypot } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -132,14 +132,14 @@ export const FIXTURES = {
 };
 
 // While an animal is being photographed, plants that stand between it and the camera bow out of the picture.
-const IN_THE_WAY = `float inTheWay() { if (place.w < 0.) return 0.; vec3 root = vec3(instanceMatrix[3]); float size = length(vec3(instanceMatrix[0])), tall = place.w * size; vec2 way = eye.xz - goal.xz; float far = max(length(way), .01), t = dot(root.xz - goal.xz, way) / (far * far), off = length(root.xz - goal.xz - way * t), wide = min(tall * .42, 2.6) + (1. - t) * far * .20; return looking * smoothstep(1.9, 2.7, t * far) * (1. - smoothstep(1.02, 1.25, t)) * (1. - smoothstep(wide * .9, wide * 1.25, off)) * smoothstep(-.4, .3, root.y + tall - mix(goal.y, eye.y, t) + .5); }`;
+const IN_THE_WAY = `float inTheWay() { if (place.w < 0.) return 0.; if (distance(vec2(instanceMatrix[3].x, instanceMatrix[3].z), keep) < .1) return 0.; vec3 root = vec3(instanceMatrix[3]); float size = length(vec3(instanceMatrix[0])), tall = place.w * size; vec2 way = eye.xz - goal.xz; float far = max(length(way), .01), t = dot(root.xz - goal.xz, way) / (far * far), off = length(root.xz - goal.xz - way * t), wide = min(tall * .42, 2.6) + (1. - t) * far * .20; return smoothstep(.38, .62, looking * smoothstep(1.9, 2.7, t * far) * (1. - smoothstep(1.02, 1.25, t)) * (1. - smoothstep(wide * .9, wide * 1.25, off)) * smoothstep(-.4, .3, root.y + tall - mix(goal.y, eye.y, t) + .5)); }`;
 // What an animal is busy with is part of the picture and never steps aside.
 export const PROPS = new Set(['beetree', 'rubtree', 'mound', 'anthill']);
-export const sight = { eye: { value: new THREE.Vector3() }, goal: { value: new THREE.Vector3() }, on: { value: 0 } };
+export const sight = { keep: { value: new THREE.Vector2(1e4, 1e4) }, eye: { value: new THREE.Vector3() }, goal: { value: new THREE.Vector3() }, on: { value: 0 } };
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 material.onBeforeCompile = shader => {
-  Object.assign(shader.uniforms, { growth: world.growth, sway: world.time, eye: sight.eye, goal: sight.goal, looking: sight.on });
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float bend; attribute vec4 place; uniform float growth[${REGION_COUNT}], sway, looking; uniform vec3 eye, goal;\n${IN_THE_WAY}`)
+  Object.assign(shader.uniforms, { growth: world.growth, sway: world.time, eye: sight.eye, goal: sight.goal, keep: sight.keep, looking: sight.on });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float bend; attribute vec4 place; uniform float growth[${REGION_COUNT}], sway, looking; uniform vec2 keep; uniform vec3 eye, goal;\n${IN_THE_WAY}`)
     .replace('#include <begin_vertex>', `float up = clamp((growth[int(place.x + .5)] - place.y) * 1.6, 0., 1.), pop = up <= 0. ? 0. : 1. + 1.6 * pow(up - 1., 3.) + .6 * pow(up - 1., 2.);
       pop *= 1. - inTheWay(); vec3 transformed = position * max(pop, .0001); float gust = sin(sway * 1.25 + place.z) * .5 + sin(sway * 2.3 + place.z * 1.7) * .25; transformed.x += gust * bend * bend * .0062; transformed.z += gust * bend * bend * .0035;`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * .10;');
@@ -148,7 +148,7 @@ export const floraMaterial = material;
 
 // The whole island's planting, the same every time.
 // The growth step (see GROWTH_LEVELS in game.js) at which each home's three landmarks come up.
-const LANDMARK_RANK = [1, 2, 7];
+const LANDMARK_RANK = [1, 2, 7], inSummit = (x, z) => surfaceAt(x, z, 1.04) > groundAt(x, z) + .25;
 export function plan() {
   let random = randomFrom(77_013); const list = [], free = [], later = [];
   const add = (kind, x, y, z, size, region, rank, extra = {}) => { list.push({ kind, x, y, z, size, turn: extra.turn ?? random() * TAU, region, rank, ...extra }); };
@@ -162,7 +162,7 @@ export function plan() {
       const x = (random() * 2 - 1) * site.rx, z = (random() * 2 - 1) * site.rz, kind = kinds[Math.floor(random() * kinds.length)], tall = !['alpinia', 'flower', 'grass', 'shrub', 'silvergrass', 'fern', 'berry', 'reed', 'cane', 'lily', 'rock'].includes(kind), size = sizes[0] + random() * (sizes[1] - sizes[0]), r = solidRadius(kind) * size;
       // Tall things keep to the back and the sides, so the animals stay in view.
       if (back && z > -site.rz * .28 && Math.abs(x) < site.rx * .74 || tall && z > site.rz * .45) continue;
-      if (!clear(x, z, max(r, .35), edge)) continue;
+      if (!clear(x, z, max(r, .35), edge) || inSummit(site.x + x, site.z + z)) continue;
       taken.push({ x, z, r: r + (tall ? 1.5 : .35) }); made++; add(kind, site.x + x, siteFloor(site, site.x + x, site.z + z) - .04, site.z + z, size, site.region, typeof rank === 'number' ? rank + random() * .5 : rank(), { home: site.id });
     } };
     place(kit.home, lagoon ? 9 : 8, { edge: 1.2, back: true, rank: .25 });
@@ -181,7 +181,7 @@ export function plan() {
     if ([[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]].some(([a, b]) => stepAt(px + a, pz + b) !== step)) continue;
     // Nothing tall may stand right in front of a home and hide it.
     if (Object.values(SITES).some(site => !site.sea && Math.abs(px - site.x) < site.rx + 1 && pz > site.z && pz < site.z1 + 9 && STEPS[step] + 4 > site.floor)) { if (random() < .5) add('grass', px, openGround(px, pz) - .03, pz, .9 + random() * .4, region, .5 + random() * .4); continue; }
-    if (PEAKS.some(([a, b, r]) => hypot(px - a, pz - b) < r * .9)) continue;
+    if (inSummit(px, pz)) continue;
     const kind = kit.open[Math.floor(random() * kit.open.length)]; add(kind, px, openGround(px, pz) - .05, pz, .8 + random() * .55, region, .2 + random() * .75, { open: true });
   }
   random = randomFrom(90_211); for (const fill of later) fill();
@@ -204,7 +204,7 @@ export function makeFlora(list = plan()) {
     mesh.computeBoundingSphere(); group.add(mesh);
   }
   // Shadows shrink and grow with the plants.
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = shader => { Object.assign(shader.uniforms, { growth: world.growth, eye: sight.eye, goal: sight.goal, looking: sight.on }); shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 place; uniform float growth[${REGION_COUNT}], looking; uniform vec3 eye, goal;\n${IN_THE_WAY}`).replace('#include <begin_vertex>', 'vec3 transformed = position * max(clamp((growth[int(place.x + .5)] - place.y) * 1.6, 0., 1.) * (1. - inTheWay()), .0001);'); };
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = shader => { Object.assign(shader.uniforms, { growth: world.growth, eye: sight.eye, goal: sight.goal, keep: sight.keep, looking: sight.on }); shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 place; uniform float growth[${REGION_COUNT}], looking; uniform vec2 keep; uniform vec3 eye, goal;\n${IN_THE_WAY}`).replace('#include <begin_vertex>', 'vec3 transformed = position * max(clamp((growth[int(place.x + .5)] - place.y) * 1.6, 0., 1.) * (1. - inTheWay()), .0001);'); };
   for (const mesh of group.children) mesh.customDepthMaterial = depth;
   group.name = 'flora';
   return { group, list, focus(eye) { for (const mesh of group.children) { const d = mesh.boundingSphere.center.distanceTo(eye) - mesh.boundingSphere.radius * .8, level = d < 12 ? 0 : d < 34 ? 1 : d < 95 ? 2 : 3; if (mesh.geometry !== mesh.userData.levels[level]) mesh.geometry = mesh.userData.levels[level]; } } };

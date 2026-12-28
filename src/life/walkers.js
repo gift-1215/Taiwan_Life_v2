@@ -16,7 +16,7 @@ const at = (kinds, gap, act, T, show, w, more = {}) => ({ w, need: kinds, steps:
 
 const HABITS = {
   muntjac: [wander(), graze(3, 'walk'), nap('sleep'), at(['camphor'], .95, 'rub', [5, 7], 'mark', 2, { go: { sides: [1.05, 1.7] } }), sip(2), { w: 1, steps: [stay('alert', [2, 3], 'walk'), { go: 'any', run: true, show: 'walk' }] }],
-  sika: [wander(4), graze(5), nap('lie'), { ...at(['rubtree'], .95, 'rub', [5, 7], 'rub', 2.6, { go: { sides: [1.05, 1.7] } }), male: true }, sip(1.6, 'walk'), { w: 1.6, steps: [stay('alert', [2.4, 3.4], 'alert'), { go: 'any', run: true, show: 'walk' }, stay('alert', [1.5, 2.5], 'alert')] }],
+  sika: [wander(4), graze(5), nap('lie'), { ...at(['rubtree'], .95, 'rub', [5, 7], 'rub', 4.2, { go: { sides: [1.05, 1.7] } }), male: true }, sip(1.6, 'walk'), { w: 1.6, steps: [stay('alert', [2.4, 3.4], 'alert'), { go: 'any', run: true, show: 'walk' }, stay('alert', [1.5, 2.5], 'alert')] }],
   sambar: [wander(4), graze(4), nap('lie'), { w: 2.4, steps: [{ go: 'mud', show: 'walk' }, stay('wallow', [9, 12], 'mud')] }, sip(2), { w: 1.4, steps: [stay('alert', [2.5, 3.5], 'walk'), { go: 'any', run: true, show: 'walk' }] }],
   serow: [wander(4), graze(3), nap('lie'), at(['marble'], .75, 'rub', [5, 7], 'mark', 2, { go: { sides: [1.05, 1.7] } }), { w: 3, need: ['marble'], steps: [{ go: 'any', show: 'walk' }, { go: 'perch', kinds: ['marble'], show: 'walk' }, stay('alert', [8, 12], 'climb', { keep: true }), { go: 'down' }] }],
   boar: [wander(4), { w: 5, steps: [{ go: 'any', show: 'walk' }, stay('root', [6, 10], 'root')] }, nap('lie'), { w: 2.4, steps: [{ go: 'mud', show: 'walk' }, stay('wallow', [9, 13], 'mud')] }, sip(1, 'walk')],

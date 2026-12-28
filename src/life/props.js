@@ -9,7 +9,8 @@ const material = new THREE.MeshLambertMaterial({ vertexColors: true }), sided = 
 const SHAPE = {
   fruit: () => mergeGeometries([ball(.125, [0, 0, 0], '#f0a03c', [1, .92, 1]), ball(.03, [0, .115, 0], '#6f8f3c'), ball(.055, [.055, .135, .01], '#79b04f', [1.3, .28, .7])]),
   fig: () => mergeGeometries([ball(.085, [.045, 0, 0], '#c8463f'), ball(.075, [-.055, .012, .02], '#e06a4a'), ball(.02, [0, .085, 0], '#7a5a3a', [1, 2.4, 1])]),
-  leaf: () => mergeGeometries([ball(.17, [0, .12, .02], '#eef39a', [.62, 1.35, .2]).rotateZ(.35), ball(.15, [0, .10, 0], '#f0a860', [.60, 1.3, .2]).rotateZ(-.45), ball(.02, [0, -.06, 0], '#7d9a45', [1, 4, 1])]),
+  // Two young leaves on a stalk, cupped towards the nose.
+  leaf: () => mergeGeometries([ball(.13, [0, .10, 0], '#b9dd5c', [.72, 1.05, .22]).rotateX(.5).rotateZ(.55), ball(.12, [0, .10, 0], '#e2a45e', [.70, 1.0, .22]).rotateX(.5).rotateZ(-.6), ball(.018, [0, -.04, 0], '#7d9a45', [1, 3.5, 1])]),
 };
 export function food(kind) { if (!shapes.has(kind)) shapes.set(kind, SHAPE[kind]()); const m = new THREE.Mesh(shapes.get(kind), material); m.castShadow = true; m.name = 'food'; return m; }
 

@@ -127,7 +127,7 @@ export function makeLand() {
         list.push([bank, bare], [patch, dark]); carve(part, list, grass, (piece, color) => fill(piece, height, color, region));
       });
     }, (p, q) => edges.push([p, q]));
-    walls(edges, (x, z) => k === 0 && isSandy(x, z) ? null : [k === 0 ? SEA - 1.1 : STEPS[k - 1] - .4, y, regionOf(x, z)]);
+    walls(edges, (x, z) => k === 0 && isSandy(x, z) ? null : [k === 0 ? SEA - 1.1 : k === 1 && isSandy(x, z) ? SEA - .6 : STEPS[k - 1] - .4, y, regionOf(x, z)]);
   }
 
   // A wallow: a sprawling patch of churned mud, darker where it is wet, with puddles that catch the sky and clods round it.
@@ -154,7 +154,7 @@ export function makeLand() {
         : [[below(wet), site.id === 'spring-creek' ? '#a4b7b1' : '#93b294'], [below(site.floor - .06), bare], [when(patch, site.id === 'dune' ? .56 : .68), bare], [when(spot, .66), dark]];
     trace(x0, z0, mx, mz, fine, inside, shape => carve(shape, cuts, lagoon ? bare : grass, (part, color) => fill(part, floor, color, site.region, .6)), (p, q) => edges.push([p, q]));
     if (mud) wallow(site, mud);
-    walls(edges, (x, z) => [beach ? SEA - 1 : STEPS[site.step] - .4, Math.max(SEA - .9, floor(x, z)), site.region]);
+    walls(edges, (x, z) => [beach || site.step <= 1 && isSandy(x, z) && landDistance(x, z) < 6 ? SEA - .6 : STEPS[site.step] - .4, Math.max(SEA - .9, floor(x, z)), site.region]);
   }
 
   // Trails: a worn strip of earth on a bank that climbs each terrace.
