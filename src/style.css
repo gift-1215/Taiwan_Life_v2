@@ -656,3 +656,10 @@ button .icon { pointer-events: none; }
 .cloud-side h3 { margin: 0 0 4px; font-size: 15px; }
 .cloud-side p { margin: 0 0 2px; font-size: 14px; line-height: 1.6; }
 .cloud-side .button { margin-top: 10px; }
+.opening .opening-hint { display: flex; justify-content: center; margin: 6px 0 0; text-decoration: none; font-size: 13px; }
+.cloud-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #eef4e6; font-size: 14px; line-height: 1.6; }
+.cloud-steps { margin: 0 0 12px; padding-left: 21px; font-size: 14px; line-height: 1.7; }
+.cloud-steps li { margin-bottom: 10px; }
+.cloud-steps .button { margin-top: 6px; }
+.cloud-alarm { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fbe8dc; color: #7d3414; font-size: 14px; line-height: 1.6; }
+.cloud-facts.below { margin-top: 14px; }

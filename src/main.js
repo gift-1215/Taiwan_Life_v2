@@ -15,9 +15,15 @@ import { PhotoStore } from './store.js';
 import { PAPER, drawMap, onPaper, pinOf, spread } from './map.js';
 import { loadAnimals } from './critters/index.js';
 import { CloudSave, cloudPossible } from './cloud/index.js';
-import { cloudPanel, cloudRow, erasePanel, leavePanel } from './cloud/panel.js';
+import { cloudPanel, cloudRow, cloudStatus, erasePanel, leavePanel, outsideHint, surePanel, sureTitle } from './cloud/panel.js';
 
 const app = document.getElementById('app'), select = id => document.getElementById(id);
+// The game can be open in several tabs, all with one save between them. Only the tab opened or returned to last writes to it; another starts
+// again from that save when somebody comes back to it, so an old island never lands on a newer one.
+const TAB_KEY = 'taiwan-life-tab', TAB = `${Date.now()}-${Math.random()}`, openedBehind = document.hidden; let held = false;
+const takeOver = () => { try { localStorage.setItem(TAB_KEY, TAB); held = true; } catch { /* then every tab writes */ } };
+const elsewhere = () => { if (!held && !openedBehind) return false; try { const tab = localStorage.getItem(TAB_KEY); return !!tab && tab !== TAB; } catch { return false; } };
+if (!openedBehind) takeOver();
 let stored; try { stored = localStorage.getItem(SAVE_KEY); } catch { /* Storage can be disabled by the browser. */ }
 const state = stored ? restoreSave(stored) : newGame(), pictures = new PhotoStore(); if (!stored) state.settings.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Older saves carried the pictures inside.
@@ -25,7 +31,7 @@ const keepPicture = (key, entry) => { if (!entry?.image) return; pictures.set(ke
 const pictureOf = (key, entry) => pictures.get(key) ?? entry?.image ?? '';
 const timeAway = Date.now() - state.lastTick, returned = advance(state), audio = new NatureAudio();
 let tab = 'home', guideMode = 'animal', scene = null, sheet = null, quiz = null, framing = null, openMission = null, mapOpen = false;
-let focusBeforeModal = null, activeModal = '', pendingImport = null, saving = true, upgradeHold = null, ignoredUpgradeClickUntil = 0;
+let replacingStorage = false, steppedBack = false, touchedAt = 0; let focusBeforeModal = null, activeModal = '', pendingImport = null, saving = true, upgradeHold = null, ignoredUpgradeClickUntil = 0;
 const timeModes = { day: ['sun', '白天'], dusk: ['sunset', '黃昏'], night: ['moon', '夜裡'], dawn: ['sunset', '清晨'] };
 const nav = [['missions', 'flag', '任務'], ['manage', 'mountain', '棲地'], ['photo', 'camera', '相機'], ['album', 'images', '相簿'], ['guide', 'book', '圖鑑']];
 const heartPins = new Map(), litterPins = new Map(), choicePins = new Map(), treePins = new Map();
@@ -65,15 +71,16 @@ app.innerHTML = `
   <div id="coach" class="coach" role="status" hidden>${sticker('leaf')}<p></p></div>
   <nav class="nav" aria-label="遊戲功能" hidden>${nav.map(([id, symbol, label]) => `
     <button data-tab="${id}" class="nav-button${id === 'photo' ? ' nav-camera' : ''}">${sticker(symbol)}<span>${label}</span><i class="badge" hidden></i></button>`).join('')}</nav>
-  <section id="opening" class="opening glass" hidden><p class="eyebrow">生態調查員報到</p><h2>整座島都在雲霧裡</h2><p>臺灣的原生動物都離開了原本的家。把棲地一個個找回來，雲霧就會散開，牠們也會跟著回來。</p><button class="button primary full" data-action="restore" data-id="foothill">先找回山羌的家 ${icon('arrow')}</button></section>
+  <section id="opening" class="opening glass" hidden><p class="eyebrow">生態調查員報到</p><h2>整座島都在雲霧裡</h2><p>臺灣的原生動物都離開了原本的家。把棲地一個個找回來，雲霧就會散開，牠們也會跟著回來。</p><button class="button primary full" data-action="restore" data-id="foothill">先找回山羌的家 ${icon('arrow')}</button>${cloudPossible() ? outsideHint() : ''}</section>
   <div id="celebrate" class="celebrate" role="status" aria-live="polite"></div>
-  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+  <p id="cloud-said" class="visually-hidden" role="status"></p><div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
   <section id="island-map" class="island-map" aria-label="全島地圖" hidden></section>
   <div id="modal-root"></div><input type="file" id="backup-file" accept="application/json,.json" hidden />
 `;
 
 function save() {
-  try { localStorage.setItem(SAVE_KEY, serialize(state, pictures.kept ? null : pictureOf0)); saving = true; }
+  if (replacingStorage || elsewhere()) return;
+  try { localStorage.setItem(SAVE_KEY, serialize(state, pictures.kept ? null : pictureOf0)); saving = true; cloud?.noted(); }
   catch { if (saving) toast('這台裝置暫時無法儲存，請在設定匯出進度備份。', 'info', 6000); saving = false; }
 }
 const pictureOf0 = key => pictures.get(key);
@@ -436,24 +443,32 @@ const announcePassage = reward => toast(`紫斑蝶已飛越島嶼。生命力 +$
 function gainAt(className, left, top, html, life) { const gain = document.createElement('span'); gain.className = className; gain.style.left = left; gain.style.top = top; gain.innerHTML = html; select('world').append(gain); setTimeout(() => gain.remove(), life); }
 function removeLitter(id) {
   const item = state.litter.find(litter => litter.id === id), reward = clearLitter(state, id); if (!reward) return; const pin = litterPins.get(id), at = pin && !pin.hidden && !pin.covered ? [`${pin.at.x}px`, `${pin.at.y}px`] : null; pin?.remove(); litterPins.delete(id);
-  const screen = scene?.clearLitterEffect(id), [left, top] = at ?? (screen?.visible ? [`${screen.x}px`, `${screen.y}px`] : []); if (left) gainAt('litter-gain', left, top, `清理${getLitter(item.style).name} <strong>+${formatAmount(reward)}</strong>`, 1450); track({ type: 'litter' }); refreshStats(); save();
+  const screen = scene?.clearLitterEffect(id), [left, top] = at ?? (screen?.visible ? [`${screen.x}px`, `${screen.y}px`] : []); if (left) gainAt('litter-gain', left, top, `清理${getLitter(item.style).name} <strong>+${formatAmount(reward)}</strong>`, 1450); track({ type: 'litter' }); cloud?.gained(); refreshStats(); save();
 }
-function collectHeart(key) { const reward = collectFieldHeart(state, key); if (!reward) return; track({ type: 'hearts' }); const pin = heartPins.get(key); if (pin) { pin.hidden = true; gainAt('heart-gain', `${pin.at.x}px`, `${pin.at.y}px`, `+${formatAmount(reward)}`, 1000); } refreshStats(); save(); }
+function collectHeart(key) { const reward = collectFieldHeart(state, key); if (!reward) return; track({ type: 'hearts' }); cloud?.gained(); const pin = heartPins.get(key); if (pin) { pin.hidden = true; gainAt('heart-gain', `${pin.at.x}px`, `${pin.at.y}px`, `+${formatAmount(reward)}`, 1000); } refreshStats(); save(); }
 const download = (url, filename) => { const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); };
-let replacingStorage = false;
+// The new save is written before anything of the old one goes.
 async function replaceSave(replacement) {
-  replacingStorage = true; await pictures.clear(); if (replacement) { for (const [key, photo] of Object.entries(replacement.photos)) if (photo.image) pictures.set(key, photo.image); for (const pair of Object.values(replacement.pairs)) if (pair.image) pictures.set(`pair:${pair.id}`, pair.image); await pictures.write(() => {}); localStorage.setItem(SAVE_KEY, serialize(replacement, pictures.kept ? null : pictureOf0)); } else localStorage.removeItem(SAVE_KEY); location.reload();
+  const images = new Map(); if (replacement) { for (const [key, photo] of Object.entries(replacement.photos)) if (photo.image) images.set(key, photo.image); for (const pair of Object.values(replacement.pairs)) if (pair.image) images.set(`pair:${pair.id}`, pair.image); }
+  const write = () => localStorage.setItem(SAVE_KEY, serialize(replacement, pictures.kept ? null : key => images.get(key)));
+  if (replacement) { try { write(); } catch { openModal('沒有匯入', '<p class="species-fact">這台裝置的儲存空間不夠，放不下這份備份。原本的島還在。</p><button class="button primary full" data-action="settings">返回</button>', 'import'); return; } cloud?.replaced(); }
+  replacingStorage = true; await pictures.clear(); if (!replacement) localStorage.removeItem(SAVE_KEY);
+  else { for (const [key, image] of images) pictures.set(key, image); await pictures.write(() => {}); if (!pictures.kept) try { write(); } catch { /* the island is in, without its pictures */ } } location.reload();
 }
 // The island from the cloud. Pictures stay where they were taken: those that still belong to a photo in it are kept.
 async function adoptSave(next, done) {
   if (!next) { replacingStorage = true; await pictures.clear(); localStorage.removeItem(SAVE_KEY); done(); location.reload(); return; }
-  next.settings = { ...state.settings }; const text = serialize(next); replacingStorage = true;
+  next.settings = { ...state.settings }; localStorage.setItem(SAVE_KEY, serialize(next)); replacingStorage = true; done();
   for (const [key, photo] of Object.entries(state.photos)) if (next.photos[key]?.takenAt !== photo.takenAt) await pictures.drop(key); for (const [id, pair] of Object.entries(state.pairs)) if (next.pairs[id]?.takenAt !== pair.takenAt) await pictures.drop(`pair:${id}`);
-  localStorage.setItem(SAVE_KEY, text); done(); try { sessionStorage.setItem('taiwan-life-moved', '1'); } catch { /* only a message */ } location.reload();
+  try { sessionStorage.setItem('taiwan-life-moved', '1'); } catch { /* only a message */ } location.reload();
 }
-const cloud = cloudPossible() ? new CloudSave({ state, adopt: adoptSave, changed: () => { if (activeModal === 'cloud') showCloud(); else if (activeModal === 'settings') openSettings(); } }) : null;
-const showCloud = () => openModal(cloud.choice ? '接著玩哪一座島？' : '雲端存檔', cloudPanel(cloud, restoredCount(state) > 0), 'cloud');
-function openCloud() { cloud.problem = ''; showCloud(); if (!cloud.backend) cloud.load().catch(() => {}); }
+const cloud = cloudPossible() ? new CloudSave({ state, adopt: adoptSave, keep: save, holds: () => !elsewhere(), changed: () => { if (activeModal === 'cloud') showCloud(); else if (activeModal === 'settings') refocused(openSettings); select('cloud-said').textContent = ['cloud', 'settings'].includes(activeModal) ? cloudStatus(cloud) : ''; }, tell: words => toast(words, 'cloud', 7000) }) : null;
+let asked = null; // The question comes up by itself once; after that it waits in the settings.
+// Draws a window again without taking a keyboard or a screen reader back to its beginning.
+function refocused(draw) { const { action, id } = document.activeElement?.dataset ?? {}; draw(); if (action) select('modal-root').querySelector(`[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}:not([disabled])`)?.focus({ preventScroll: true }); }
+const showCloud = () => refocused(() => openModal(cloud.choice ? '接著玩哪一座島？' : '雲端存檔', cloudPanel(cloud, restoredCount(state)), 'cloud'));
+async function clearAndLeave() { openModal('登出', leavePanel('', true), 'cloud-leave'); if (!await cloud.signOutAndClear() && activeModal === 'cloud-leave') { if (cloud.choice) openCloud(); else openModal('登出', leavePanel('還沒登出，也還沒清除：最後的進度存不到雲端。請連上網路再試一次。'), 'cloud-leave'); } }
+function openCloud() { cloud.problem = ''; showCloud(); if (!cloud.ready) cloud.load().catch(() => {}); }
 // The camera, already following one animal of this kind when there is one to follow.
 function photograph(id) { if (activeModal) closeModal(); closeMap(); if (tab !== 'photo') setTab('photo'); const key = scene?.nearestSubject(id); if (key) scene.follow(key); }
 
@@ -478,10 +493,10 @@ const actions = {
   'locate-bottle': () => scene ? scene.focusBottle() : readBottle(), 'read-bottle': readBottle, 'invite-migration': startPassage, species: (id, el) => openSpecies(el.dataset.kind, id), 'show-arrival': key => { closeModal(); if (tab !== 'home') setTab('home'); scene?.accompany(key); },
   'collect-heart': collectHeart, shoot, 'clear-litter': removeLitter, 'show-photo': showPhoto, 'show-pair': showPair, 'download-photo': key => { const photo = state.photos[key]; if (photo) download(pictureOf(key, photo), `咱的島嶼-${getAnimal(photo.animal).name}-${photo.takenAt}.jpg`); }, 'download-pair': id => { const pair = state.pairs[id]; if (pair) download(pictureOf(`pair:${id}`, pair), `咱的島嶼-同框照-${pair.takenAt}.jpg`); },
   settings: openSettings, dismiss: closeModal, reduce: () => { state.settings.reducedMotion = !state.settings.reducedMotion; save(); openSettings(); }, sound: async () => { if (state.settings.sound) { state.settings.sound = false; await audio.stop(); } else state.settings.sound = await audio.start(); save(); openSettings(); },
-  export: () => { save(); const url = URL.createObjectURL(new Blob([serialize(state, pictureOf0)], { type: 'application/json' })); download(url, 'taiwan-life-backup-v2.json'); setTimeout(() => URL.revokeObjectURL(url), 3000); }, import: () => select('backup-file').click(), 'confirm-import': () => { if (pendingImport) replaceSave(pendingImport); },
-  cloud: openCloud, 'cloud-sign-in': () => cloud.signIn(), 'cloud-now': () => cloud.now(), 'cloud-choose': side => cloud.choose(side), 'cloud-leave': () => openModal('登出', leavePanel, 'cloud-leave'), 'cloud-leave-keep': async () => { await cloud.signOut(); openCloud(); }, 'cloud-leave-clear': async () => { if (!await cloud.signOutAndClear()) toast('還沒存到雲端，所以先不清除。連上網路後再試一次。', 'info', 6000); },
-  'cloud-confirm-erase': () => openModal('刪除雲端資料？', erasePanel, 'cloud-erase'), 'cloud-erase': async () => { const done = await cloud.erase(); openCloud(); if (done) toast('雲端資料已經刪除。', 'check'); },
-  'confirm-reset': () => openModal('重新開始？', `<p class="species-fact">清除這台裝置上的島嶼進度和相簿，從第一個棲地重新開始。${cloud?.signedIn ? '雲端的存檔也會跟著從頭開始。' : ''}</p><div class="settings-actions"><button class="button outline" data-action="settings">保留進度</button><button class="button primary" data-action="reset">重新開始</button></div>`, 'reset'), reset: () => { cloud?.restart(); replaceSave(null); },
+  export: () => { save(); const url = URL.createObjectURL(new Blob([serialize(state, pictureOf0)], { type: 'application/json' })); download(url, 'taiwan-life-backup-v2.json'); setTimeout(() => URL.revokeObjectURL(url), 3000); }, import: () => select('backup-file').click(), 'confirm-import': () => { if (pendingImport) return replaceSave(pendingImport); },
+  cloud: openCloud, 'cloud-sign-in': () => cloud.signIn(), 'cloud-now': () => cloud.now(), 'cloud-pick': id => openModal(sureTitle(id), surePanel(cloud.choice, id), 'cloud-sure'), 'cloud-choose': side => { activeModal = 'cloud'; return cloud.choose(side); }, 'cloud-leave': () => openModal('登出', leavePanel(), 'cloud-leave'), 'cloud-leave-keep': async () => { await cloud.signOut(); openCloud(); }, 'cloud-leave-clear': clearAndLeave,
+  'cloud-confirm-erase': () => openModal('刪除雲端資料？', erasePanel, 'cloud-erase'), 'cloud-erase': async () => { activeModal = 'cloud'; if (await cloud.erase()) toast('雲端資料已經刪除。', 'check'); else if (activeModal !== 'cloud') toast(cloud.problem, 'info', 6000); },
+  'confirm-reset': () => openModal('重新開始？', `<p class="species-fact">清除這台裝置上的島嶼進度和相簿，從第一個棲地重新開始。${cloud?.linked ? '雲端的存檔也會跟著從頭開始。' : ''}</p><div class="settings-actions"><button class="button outline" data-action="settings">保留進度</button><button class="button primary" data-action="reset">重新開始</button></div>`, 'reset'), reset: () => { cloud?.restart(); replaceSave(null); },
 };
 
 // ------------------------------------------------------------ input
@@ -498,7 +513,7 @@ app.addEventListener('click', async event => {
 });
 select('backup-file').addEventListener('change', async event => {
   const file = event.target.files[0]; event.target.value = ''; if (!file) return;
-  try { if (file.size > 30_000_000) throw new Error('File too large'); const raw = JSON.parse(await file.text()); if (raw.version !== 2 || typeof raw.energy !== 'string' || !raw.habitats) throw new Error('Unsupported save'); pendingImport = restoreSave(raw); openModal('匯入小島進度？', '<p class="species-fact">匯入會取代這台裝置上的遊戲進度。</p><div class="settings-actions"><button class="button outline" data-action="settings">返回</button><button class="button primary" data-action="confirm-import">確認匯入</button></div>', 'import'); } catch { toast('請選擇《咱的島嶼》匯出的備份。', 'info'); }
+  try { if (file.size > 30_000_000) throw new Error('File too large'); const raw = JSON.parse(await file.text()); if (raw.version !== 2 || typeof raw.energy !== 'string' || !raw.habitats) throw new Error('Unsupported save'); pendingImport = restoreSave(raw); openModal('匯入小島進度？', `<p class="species-fact">匯入會取代這台裝置上的遊戲進度。${cloud?.linked ? '你已經登入，雲端的存檔也會跟著換成匯入的進度。' : ''}</p><div class="settings-actions"><button class="button outline" data-action="settings">返回</button><button class="button primary" data-action="confirm-import">確認匯入</button></div>`, 'import'); } catch { toast('請選擇《咱的島嶼》匯出的備份。', 'info'); }
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') { if (activeModal) closeModal(); else if (mapOpen) closeMap(); else if (sheet) closeSheet(); else if (tab !== 'home') setTab('home'); } if (event.key !== 'Tab' || !activeModal) return;
@@ -552,10 +567,16 @@ const callbacks = {
   else if (timeAway > 5 * 60_000 && offline > 0n) { const hours = Math.floor(timeAway / 3_600_000), minutes = Math.floor(timeAway / 60_000) % 60; openModal('歡迎回來', `<p class="species-fact">你離開了${hours ? ` ${hours} 小時` : ''}${minutes || !hours ? ` ${minutes} 分鐘` : ''}，島上的動植物都好好的。</p><p class="returned">${sticker('leaf')} 生命力 +${formatAmount(offline)}</p><button class="button primary full" data-action="dismiss">回到島上</button>`, 'welcome'); }
   state.birdNews = false; if (returned.printed) printed(returned.printed); if (returned.passage) announcePassage(returned.passage);
   try { if (sessionStorage.getItem('taiwan-life-moved')) { sessionStorage.removeItem('taiwan-life-moved'); toast('接上雲端的進度了。', 'cloud', 5000); } } catch { /* only a message */ } cloud?.resume();
-  setInterval(() => { if (document.hidden || replacingStorage) return; checkProgress(); refreshStats(); if (++ticks % 16 === 0) { save(); cloud?.tick(); if (cloud?.choice && !activeModal && tab === 'home') openCloud(); } }, 250);
+  setInterval(() => { if (document.hidden || replacingStorage) return; if (elsewhere()) { if (!steppedBack) { steppedBack = true; audio.stop(); toast('遊戲正在另一個分頁進行。點一下，回到這裡繼續玩。', 'info', 3_600_000); } return; } checkProgress(); refreshStats(); if (++ticks % 16 === 0) { save(); cloud?.tick(); if (cloud?.choice && cloud.choice !== asked && !activeModal && !mapOpen && !sheet && tab === 'home' && Date.now() - touchedAt > 4000) { asked = cloud.choice; openCloud(); } } }, 250);
 })();
-window.addEventListener('resize', () => refreshInsets(true)); window.addEventListener('pagehide', () => { if (!replacingStorage) { checkProgress(); save(); } });
-document.addEventListener('visibilitychange', () => { if (replacingStorage) return; if (document.hidden) state.fieldHearts = {}; checkProgress(); refreshStats(); save(); if (document.hidden) cloud?.leaving(); else cloud?.back(); if (document.hidden) audio.stop(); else if (state.settings.sound) audio.start().catch(() => {}); });
+window.addEventListener('resize', () => refreshInsets(true)); window.addEventListener('pagehide', () => { if (!replacingStorage && !elsewhere()) { checkProgress(); save(); } });
+// Coming back to this tab: go on from what another one has saved meanwhile, or keep the save from now on.
+const comeBack = () => { if (replacingStorage || document.hidden) return false; if (elsewhere() && (held || kept() !== stored)) { replacingStorage = true; location.reload(); return true; } if (!held) { takeOver(); if (held) cloud?.meet(); } return false; };
+const kept = () => { try { return localStorage.getItem(SAVE_KEY); } catch { return stored; } };
+for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { touchedAt = Date.now(); comeBack(); }, { capture: true });
+window.addEventListener('click', event => { if (replacingStorage) { event.preventDefault(); event.stopImmediatePropagation(); } }, { capture: true });
+window.addEventListener('focus', comeBack); window.addEventListener('pageshow', comeBack); window.addEventListener('blur', () => save()); window.addEventListener('online', () => cloud?.again());
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.stop(); if (replacingStorage || comeBack() || elsewhere()) return; if (document.hidden) state.fieldHearts = {}; checkProgress(); refreshStats(); save(); if (document.hidden) cloud?.leaving(); else cloud?.back(); if (!document.hidden && state.settings.sound) audio.start().catch(() => {}); });
 if (state.settings.sound) window.addEventListener('pointerdown', () => audio.start().catch(() => {}), { once: true });
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
 if (import.meta.env.DEV) window.taiwanLife = { state, cloud, get scene() { return scene; }, save, refresh: refreshStats, check: checkProgress };
