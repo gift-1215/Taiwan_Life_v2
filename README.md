@@ -50,6 +50,10 @@ npm run build
 
 `npm test` 檢查遊戲規則、任務、節奏、地形、鏡頭、動物路線與碰撞。`npm run qa` 用 Playwright 從頭玩一次新手流程（桌面、手機直拿和橫拿），截圖放在 `test-results/`，執行前要先 `npm start`。`npm run single` 把整個遊戲包成一個 HTML 檔，放在 `playable/`，按兩下就能離線遊玩。
 
+## 網站
+
+推上 `main` 之後，`.github/workflows/deploy.yml` 會自動測試、打包，再更新 <https://gift-1215.github.io/Taiwan_Life_v2/>。測試沒過就不會更新，網站維持上一版。第一次使用前，要在 repo 的 Settings → Pages 把 Source 選成「GitHub Actions」。
+
 ## 造型與棲地參考
 
 以中文、英文、日文和韓文查詢角色資料後，選擇略放大頭眼、加厚輪廓、保留各物種剪影與標誌的方向。八種動物的軀幹與活動關節使用連續網格。圖鑑圖像由遊戲模型渲染。棲地的高低分界參考《森林小島》商店畫面中的台地與峭壁，島型和棲地配置為本作設計。[中文角色設計](https://www.gamenobility.com/ip-character-design-style/) · [英文臉部比例研究](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0058248) · [日文剪影設計訪談](https://www.nintendo.com/jp/topics/article/ac647e79-5fd1-11e7-8cda-063b7ac45a6d) · [韓文角色設計訪談](https://www.leagueoflegends.com/ko-kr/news/dev/champion-insights-smolder/) · [《森林小島》商店畫面](https://apps.apple.com/us/app/forest-island/id1581726035)

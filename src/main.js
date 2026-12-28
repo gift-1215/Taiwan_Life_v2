@@ -7,7 +7,7 @@ import { QUIZZES } from './quiz.js';
 import { icon, sticker } from './icons.js';
 import { IslandScene } from './scene.js';
 import { NatureAudio } from './audio.js';
-import { preloadAnimalModels } from './glb-animals.js';
+import { ANIMAL_IDS, loadOtherAnimals, preloadAnimalModels } from './glb-animals.js';
 
 const app = document.getElementById('app');
 const select = id => document.getElementById(id);
@@ -322,6 +322,7 @@ function openChoice(id) {
   if (!choice) return;
   const { habitat, cost, requiredRank, rank, canRestore } = choice, animal = getAnimal(habitat.animal);
   scene?.focusSite(id);
+  preloadAnimalModels([habitat.animal]);
   const met = (ok, text) => `<li class="${ok ? 'met' : ''}">${icon(ok ? 'check' : 'lock')} ${text}</li>`;
   openModal(habitat.name, `${portrait('animal', animal.id, 'hero-portrait')}<p class="region">${icon('focus')} ${REGIONS[id]}</p>
     <p class="species-fact"><strong>${animal.name}</strong>的家。${animal.fact.split('。')[0]}。</p>
@@ -1073,7 +1074,11 @@ function arrangeLabels(points) {
 }
 
 let ticks = 0, labelPoints = new Map();
-preloadAnimalModels().finally(() => {
+// Only the animals already on the island have to be ready, or the first one on a new island. A download that hangs does not hold up the game.
+const present = new Set(HABITATS.filter(area => state.habitats[area.id]).map(area => area.animal));
+if (state.lagoon?.restoredAt) present.add('spoonbill');
+const awaited = present.size ? ANIMAL_IDS.filter(id => present.has(id)) : [HABITATS[0].animal];
+Promise.race([preloadAnimalModels(awaited), new Promise(resolve => setTimeout(resolve, 30_000))]).finally(() => {
   try {
     scene = new IslandScene(select('world'), state, {
       onLitter: removeLitter, onBottle: readBottle, onFollow: renderCamera, onFramedWildlife: refreshCameraActivity,
@@ -1123,6 +1128,8 @@ preloadAnimalModels().finally(() => {
   }
   delete app.dataset.time;
   refreshTime(); setTab('home'); save();
+  document.getElementById('loading')?.remove();
+  loadOtherAnimals();
 
   const offlineEnergy = returned.energy - (returned.passage?.energy ?? 0n);
   if (timeAway > 5 * 60_000 && offlineEnergy > 0n) {

@@ -20,7 +20,7 @@ const icon = `data:image/svg+xml;base64,${(await read('icon.svg')).toString('bas
 const safe = text => text.replaceAll('</script', '<\\/script');
 
 html = html.replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/, '').replace(/<link[^>]*rel="(?:stylesheet|manifest|modulepreload)"[^>]*>/g, '')
-  .replace(/(<link[^>]*rel="icon"[^>]*href=")[^"]*/, (_, start) => start + icon)
+  .replaceAll(/((?:href|src)=")\.\/icon\.svg/g, (_, start) => start + icon)
   .replace('</head>', () => `<style>${style}</style></head>`)
   .replace('</body>', () => `<script>globalThis.TAIWAN_LIFE_MODELS=${JSON.stringify(models)}</script><script type="module">${safe(script)}</script></body>`);
 await mkdir('playable', { recursive: true });

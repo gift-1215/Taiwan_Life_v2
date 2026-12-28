@@ -64,30 +64,40 @@ export const LYING = {
   hare: [1.05, -2.50, -0.45, 0.80],
 };
 
-const cache = new Map();
-let preloadPromise = null;
+const cache = new Map(), loading = new Map();
 
-export function preloadAnimalModels() {
-  if (preloadPromise) return preloadPromise;
-  const loader = new GLTFLoader();
-  const base = import.meta.env.BASE_URL || './';
-  preloadPromise = Promise.all(
-    ANIMAL_IDS.map(id => new Promise(resolve => {
-      loader.load(
-        globalThis.TAIWAN_LIFE_MODELS?.[id] ?? `${base}models/${id}.glb`,
-        gltf => {
-          addAnimalModel(id, gltf);
-          resolve(true);
-        },
-        undefined,
-        err => {
-          console.warn(`[glb-animals] Failed to load ${id}.glb, will fall back:`, err);
-          resolve(false);
-        },
-      );
-    })),
-  );
-  return preloadPromise;
+// The website build also carries every model compressed, about a third of the size. ?v= changes with the models.
+const modelUrl = (id, packed) => `${import.meta.env.BASE_URL || './'}models/${id}.${packed ? 'glbz' : 'glb'}${import.meta.env.VITE_MODELS ? `?v=${import.meta.env.VITE_MODELS}` : ''}`;
+const canUnpack = () => !!import.meta.env.VITE_MODELS && 'DecompressionStream' in globalThis;
+
+async function modelData(id) {
+  const inline = globalThis.TAIWAN_LIFE_MODELS?.[id];
+  if (!inline && canUnpack()) {
+    try {
+      const packed = await fetch(modelUrl(id, true));
+      if (packed.ok) return await new Response(packed.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    } catch { /* the plain file below */ }
+  }
+  const plain = await fetch(inline ?? modelUrl(id));
+  if (!plain.ok) throw new Error(`HTTP ${plain.status}`);
+  return plain.arrayBuffer();
+}
+
+function loadModel(id) {
+  if (!loading.has(id)) loading.set(id, modelData(id).then(data => new GLTFLoader().parseAsync(data, '')).then(gltf => addAnimalModel(id, gltf)).catch(error => {
+    loading.delete(id);
+    console.warn(`[glb-animals] Failed to load ${id}, will fall back:`, error);
+  }));
+  return loading.get(id);
+}
+
+export const preloadAnimalModels = (ids = ANIMAL_IDS) => Promise.all(ids.map(loadModel));
+
+// The animals that have not come back yet can wait: one at a time, while the player looks at the first one.
+// A download that hangs is left behind after a while, so the next animals still arrive.
+export async function loadOtherAnimals() {
+  for (const id of ANIMAL_IDS) await Promise.race([loadModel(id), new Promise(resolve => setTimeout(resolve, 20_000))]);
+  navigator.serviceWorker?.controller?.postMessage({ keep: ANIMAL_IDS.map(id => modelUrl(id, canUnpack())) });
 }
 
 export function addAnimalModel(id, gltf) {

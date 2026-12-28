@@ -10,9 +10,20 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>咱的島嶼 Taiwan Life</title>
+    <style>
+      #loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 10px; background: radial-gradient(ellipse at 50% 44%, #b3e0ce, #75bdc8); color: #17312c; font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; text-align: center; }
+      #loading img { width: 72px; height: 72px; border-radius: 20px; }
+      #loading strong { font-size: 26px; letter-spacing: .06em; }
+      #loading p { margin: 0; font-size: 15px; }
+      #loading i { width: 132px; height: 6px; overflow: hidden; border-radius: 3px; background: #ffffff80; }
+      #loading i::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #26493f; animation: loading 1.5s ease-in-out infinite alternate; }
+      @keyframes loading { to { transform: translateX(150%); } }
+      @media (prefers-reduced-motion: reduce) { #loading i::after { width: 100%; animation: none; opacity: .5; } }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="loading" role="status"><img src="/icon.svg" alt="" /><strong>咱的島嶼</strong><p>動物正在趕來，請稍等一下</p><i aria-hidden="true"></i></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
