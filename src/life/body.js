@@ -35,7 +35,7 @@ export class Creature {
   }
   // What it eats is there to be seen: in the paws or at the mouth, while it is eating.
   handle() {
-    const what = EATS[this.id]?.[this.act]; if (!what) { if (this.meal) this.meal.visible = false; return; } this.meal ??= (() => { const m = food(what[0]); this.model.add(m); return m; })();
+    const what = EATS[this.id]?.[this.act]; if (!what) { if (this.meal) this.meal.visible = false; return; } const kind = what[0] === 'sprig' && this.spot?.kind !== 'fig' ? 'berries' : what[0]; if (this.meal?.kind !== kind) { if (this.meal) this.model.remove(this.meal); this.meal = food(kind); this.meal.kind = kind; this.model.add(this.meal); }
     this.meal.visible = this.t > .5 && this.t < this.T - .4; if (this.meal.visible) holdAt(this.meal, this.model, this.animal.puppet.rig, what[1], this.scale / (what[2] ?? 1));
   }
 }

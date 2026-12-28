@@ -79,8 +79,8 @@ export class IslandScene {
   // The next home's animal waits as a shape in thin mist.
   showNext() {
     const id = HABITATS.find(area => !this.state.habitats[area.id])?.id ?? null; if (id === this.nextId) return; this.nextId = id; if (this.shade) { this.world.remove(this.shade.group); this.shade = null; } if (!id || !this.crowd) return;
-    const site = SITES[id], group = new THREE.Group(), material = new THREE.MeshBasicMaterial({ color: SITES[id].sea ? '#33647f' : '#4f6f7e', fog: false }), { animal } = HABITATS.find(area => area.id === id), made = createAnimal(animal, { index: 0, seed: 3 });
-    material.transparent = true; made.mesh.material = material; made.mesh.renderOrder = 5.5; made.mesh.castShadow = false; // Drawn over the thin cloud, with only the wisps passing in front.
+    const site = SITES[id], group = new THREE.Group(), material = new THREE.MeshBasicMaterial({ color: SITES[id].sea ? '#3d6d87' : '#68838f', fog: false }), { animal } = HABITATS.find(area => area.id === id), made = createAnimal(animal, { index: 0, seed: 3 });
+    material.transparent = true; made.mesh.material = material; made.mesh.renderOrder = 9; made.mesh.castShadow = false; // Drawn over the cloud and seen through it a little, so the shape is always clear.
     group.add(made.model); const sea = site.sea, x = site.x + (sea ? 0 : 1.5), z = site.z + (sea ? 3 : site.rz * .30); group.position.set(x, sea ? SEA + .1 : groundAt(x, z) + .1, z); group.rotation.y = animal === 'bat' ? 0 : 1.32; const tall = heightOf(animal), size = clamp((sea ? 12 : 6) / Math.max(tall, lengthOf(animal)), sea ? .8 : 1.4, 4); group.scale.setScalar(size); this.shade = { top: group.position.y + tall * size + 1.1, group, made, act: { bat: 'fly', dolphin: 'swim', whale: 'swim', turtle: 'rest', salmon: 'swim', frog: 'stand', macaque: 'sit' }[animal] ?? 'stand' }; if (animal === 'bat') { group.position.y += 3; this.shade.top += 3; } if (animal === 'salmon') group.position.y += .5; if (sea) { group.position.y += animal === 'dolphin' ? 2.4 : .7; made.model.rotation.x = animal === 'dolphin' ? .42 : 0; made.model.rotation.order = 'YXZ'; this.shade.top = group.position.y + tall * size + (animal === 'dolphin' ? 5.5 : 3.6); } this.world.add(group); mist.next.value.set(x, z, 0);
   }
 
@@ -249,14 +249,14 @@ export class IslandScene {
       }
       y = this.lookHeight();
     }
-    this.at.y = lerp(this.at.y, y, toward(dt, c ? 7 : 3)); const swing = (this.wantYaw - this.yaw) * toward(dt, c ? 3.0 : 5), most = c && this.clock > (this.met ?? 0) + 1.5 ? 1.25 * dt : 9; this.yaw += clamp(swing, -most, most); const s = this.wantedShift(), k = toward(dt, 6); this.shift.x = lerp(this.shift.x, s.x, k); this.shift.y = lerp(this.shift.y, s.y, k);
+    this.at.y = lerp(this.at.y, y, toward(dt, c ? 7 : 3)); const swing = (this.wantYaw - this.yaw) * toward(dt, c ? 3.0 : 5), most = c && this.clock > (this.met ?? 0) + 1.5 ? 1.25 * dt : c ? 9 : 2.2 * dt; this.yaw += clamp(swing, -most, most); const s = this.wantedShift(), k = toward(dt, 6); this.shift.x = lerp(this.shift.x, s.x, k); this.shift.y = lerp(this.shift.y, s.y, k);
   }
   lookHeight() { const { x, z } = this.at; let sum = 0; for (const [a, b] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) sum += Math.max(SEA, groundAt(x + a, z + b)); return sum / 5 + .8; }
   place() {
     const l = lens(this.zoom, this.camera.aspect), c = this.following && this.crowd.byKey(this.following); // Changing over from one lens to the other keeps everything the same size on the screen.
     this.long = lerp(this.long ?? 1, c ? 0 : 1, .09); this.fov = lerp(l.close, l.fov, this.long); this.distance = lerp(62 / this.zoom, l.distance * Math.tan(l.fov / 2) / Math.tan(l.close / 2), this.long) * Math.tan(l.close / 2) / Math.tan(this.fov / 2); let tilt = c ? (this.pitch ?? LOW) + this.lean : l.tilt;
     // Only a portrait looks further down to see over a cliff. The view of the land keeps its angle: homes are laid out so that nothing stands in front of them.
-    if (c && (this.frame % 5 === 1 || !this.needTilt)) this.needTilt = clearTilt(this.at, summits, LOW, this.yaw, Math.min(46, this.distance), 1.25, .5); if (c) tilt = Math.max(tilt, this.needTilt); else this.needTilt = 0; this.tiltNow = lerp(this.tiltNow, tilt, c ? .06 : .10);
+    if (c && (this.frame % 2 || !this.needTilt)) this.needTilt = clearTilt(this.at, summits, LOW, this.yaw, Math.min(46, this.distance), 1.25, .5); if (c) tilt = Math.max(tilt, this.needTilt); else this.needTilt = 0; this.tiltNow = lerp(this.tiltNow, tilt, !c ? .10 : this.needTilt > this.tiltNow + .01 ? .24 : .06);
     const { camera, distance: d, yaw } = this, t = this.tiltNow; camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * d, this.at.y + Math.sin(t) * d, this.at.z + Math.cos(yaw) * Math.cos(t) * d); const floor = surfaceAt(camera.position.x, camera.position.z) + .6; if (camera.position.y < floor) camera.position.y = floor;
     // Round and over the crowns, never through them.
     const need = c && this.canopy ? this.canopy.rise(camera.position.x, camera.position.y, camera.position.z) : 0; this.over = lerp(this.over ?? 0, need, need > (this.over ?? 0) ? .30 : .10); camera.position.y += this.over; camera.lookAt(this.at); nearLens.value = c ? .7 : 1.4;

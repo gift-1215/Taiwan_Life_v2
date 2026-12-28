@@ -82,7 +82,7 @@ export class IslandBird extends Flyer {
   }
   stay(first = false) {
     if (!first && this.quarrel()) return;
-    const fruit = this.spot.fruit !== false, list = this.spot.ground ? this.life.on : this.life.up.filter(([, , show]) => show !== 'fruit' || fruit), wish = this.wish && list.some(([, , show]) => show === this.wish) ? this.wish : null; let pick = this.random() * list.reduce((s, [, w, show]) => s + w * (wish && show === wish ? 12 : 1), 0); const [act, , show] = list.find(([, w, s]) => (pick -= w * (wish && s === wish ? 12 : 1)) <= 0) ?? list[0], [a, b] = this.life.stay;
+    const fruit = this.spot.fruit !== false, list = this.spot.ground ? this.life.on : this.life.up.filter(([, , show]) => show !== 'fruit' || fruit).map(([act, w, show]) => [act, show === 'fruit' ? w * 2 : w, show]), wish = this.wish && list.some(([, , show]) => show === this.wish) ? this.wish : null; let pick = this.random() * list.reduce((s, [, w, show]) => s + w * (wish && show === wish ? 12 : 1), 0); const [act, , show] = list.find(([, w, s]) => (pick -= w * (wish && s === wish ? 12 : 1)) <= 0) ?? list[0], [a, b] = this.life.stay;
     if (wish) this.wish = null; this.behaviorKey = show; this.mode = act === 'hop' || act === 'walk' ? 'roam' : 'do'; this.left = (a + this.random() * (b - a)) * (first ? .5 : 1); if (this.mode === 'roam') this.goal = this.crowd.stroll(this); else this.restart(act, this.left);
   }
   // The rest of the flock follows whoever leaves first.

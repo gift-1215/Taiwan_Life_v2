@@ -84,7 +84,7 @@ function clip(shape, field) {
 function carve(shape, cuts, rest, emit) { let left = shape; for (const [field, name] of cuts) { if (!left) return; const part = clip(left, field); if (part) emit(part, name); if (part === left) return; left = clip(left, (x, z) => -field(x, z) || 1e-9); } if (left) emit(left, rest); }
 
 // Soft round patches: two turned layers, so no edge runs along the grid.
-const patches = (x, z, k, seed) => noise((x * .81 + z * .59) * k + 3, (z * .81 - x * .59) * k, seed) * .60 + noise((x * .42 - z * .91) * k * 1.7, (z * .42 + x * .91) * k * 1.7 + 5, seed + 31) * .40;
+const patches = (a, b, k, seed) => { const x = a + Math.sin(b * .37 + seed) * 1.2, z = b + Math.sin(a * .33 - seed) * 1.2; return noise((x * .81 + z * .59) * k + 3, (z * .81 - x * .59) * k, seed) * .60 + noise((x * .42 - z * .91) * k * 1.7, (z * .42 + x * .91) * k * 1.7 + 5, seed + 31) * .40; };
 // A whole cell that an edge runs through is laid in small pieces, so the edge comes out round.
 const pieces = ([[x, z], [x1], [, z1]], n) => { const list = [], s = (x1 - x) / n, t = (z1 - z) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) list.push([[x + i * s, z + j * t], [x + i * s + s, z + j * t], [x + i * s + s, z + j * t + t], [x + i * s, z + j * t + t]]); return list; };
 export function makeLand() {

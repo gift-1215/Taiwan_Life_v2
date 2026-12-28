@@ -6,11 +6,14 @@ import { groundAt } from '../world/geo.js';
 const tinted = (g, color) => { const c = new THREE.Color(color), n = g.getAttribute('position').count; g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); g.deleteAttribute('uv'); return g; };
 const ball = (r, [x, y, z], color, [a, b, c] = [1, 1, 1]) => tinted(new THREE.SphereGeometry(r, 16, 12).scale(a, b, c).translate(x, y, z), color);
 const material = new THREE.MeshLambertMaterial({ vertexColors: true }), sided = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), shapes = new Map();
+const twig = fruit => mergeGeometries([...fruit, tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -.75, -.42], [0, -.32, -.10], [.01, .02, .10], [0, .11, .04], [0, .085, 0]].map(p => new THREE.Vector3(...p))), 14, .018, 7), '#7a6a42'), ball(.12, [.10, .10, .12], '#5fa84e', [1.25, .16, .62]).rotateZ(.25), ball(.12, [-.11, .06, .14], '#74bb58', [1.25, .16, .62]).rotateZ(-.35), ball(.10, [.09, -.20, -.02], '#5fa84e', [1.2, .16, .6]).rotateZ(-.3)]);
 const SHAPE = {
   fruit: () => mergeGeometries([ball(.125, [0, 0, 0], '#f0a03c', [1, .92, 1]), ball(.03, [0, .115, 0], '#6f8f3c'), ball(.055, [.055, .135, .01], '#79b04f', [1.3, .28, .7])]),
   fig: () => mergeGeometries([ball(.085, [.045, 0, 0], '#c8463f'), ball(.075, [-.055, .012, .02], '#e06a4a'), ball(.02, [0, .085, 0], '#7a5a3a', [1, 2.4, 1])]),
   // Figs on a leafy twig that grows out of the crown in front of a bird.
-  sprig: () => mergeGeometries([ball(.085, [.045, 0, 0], '#c8463f'), ball(.075, [-.055, .012, .02], '#e06a4a'), tinted(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -.75, -.42], [0, -.32, -.10], [.01, .02, .10], [0, .11, .04], [0, .085, 0]].map(p => new THREE.Vector3(...p))), 14, .018, 7), '#7a6a42'), ball(.12, [.10, .10, .12], '#5fa84e', [1.25, .16, .62]).rotateZ(.25), ball(.12, [-.11, .06, .14], '#74bb58', [1.25, .16, .62]).rotateZ(-.35), ball(.10, [.09, -.20, -.02], '#5fa84e', [1.2, .16, .6]).rotateZ(-.3)]),
+  sprig: () => twig([ball(.085, [.045, 0, 0], '#c8463f'), ball(.075, [-.055, .012, .02], '#e06a4a')]),
+  // The small dark fruit of 樟樹 and 杜英.
+  berries: () => twig([ball(.055, [.05, .01, 0], '#3d3358'), ball(.05, [-.045, .02, .03], '#4b3d6b'), ball(.048, [.0, -.05, .03], '#54457a')]),
   // Two young leaves on a stalk, cupped towards the nose.
   leaf: () => mergeGeometries([ball(.13, [0, .10, 0], '#b9dd5c', [.72, 1.05, .22]).rotateX(.5).rotateZ(.55), ball(.12, [0, .10, 0], '#e2a45e', [.70, 1.0, .22]).rotateX(.5).rotateZ(-.6), ball(.018, [0, -.04, 0], '#7d9a45', [1, 3.5, 1])]),
 };

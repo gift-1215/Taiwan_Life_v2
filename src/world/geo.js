@@ -124,7 +124,7 @@ function ridge(k, x, z) {
   for (const { a, b, r } of outliers) strip(...a, ...b, r[k], r[k]);
   return best + (noise(x * .062, z * .062, 40 + k) - .5) * 13;
 }
-const OUTLOOK = .58;
+const OUTLOOK = .58, blend = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * k * .25; }; // The lower of two, with the corner between them rounded off.
 // Positive where the ground stands at least as high as step `k` (0 is the shore itself).
 export function stepField(k, x, z) {
   const land = landDistance(x, z);
@@ -133,11 +133,11 @@ export function stepField(k, x, z) {
   // The land in front of a home stays low enough to look over: the view always comes down at the same angle.
   let open = 99;
   for (const site of lands) if (k > site.step && z > site.z && near(site, x, z, 22)) open = Math.min(open, Math.max(Math.abs(x - site.x) - site.rx - 2, z - site.z1 - (STEPS[k] - site.floor) / OUTLOOK) + (noise(x * .11, z * .11, 77) - .5) * 3);
-  value = Math.min(value, open);
+  value = blend(value, open, 6);
   for (const site of lands) {
     if (!near(site, x, z, 16)) continue;
     const away = polygonDistance(site.polygon, x, z), around = away + 4.5 + k * .8;
-    value = k <= site.step ? Math.max(value, open < 0 ? Math.min(around, Math.max(away + 1.6, open)) : around) : Math.min(value, -around - 3);
+    value = k <= site.step ? Math.max(value, open < 0 ? blend(around, Math.max(away + 1.6, open), 5) : around) : Math.min(value, -around - 3);
   }
   return value;
 }
