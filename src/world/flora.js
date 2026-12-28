@@ -67,7 +67,7 @@ export const KINDS = {
   // What the player plants for the birds (see birds.js): a young stem, the tree before it bears, and the tree in flower or fruit.
   sapling: () => { const s = S().puff([0, -.02, 0], [.62, .13, .56], '#8a5a3c', { detail: 3, lump: .10, seed: 6, sway: 0, shade: .2 }).limb([[0, -.05, 0], [.03, .45, 0], [-.02, .95, .02]], [.045, .034, .018], '#7f8f4a', { sides: [10, 8, 6, 4] }); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = .34 + i * .075; s.petal([cos(a) * .03, y, sin(a) * .03], V(cos(a), .55, sin(a)), V(-cos(a) * .4, 1, -sin(a) * .4), .34 - i * .012, .105, i % 2 ? '#7cc65a' : '#92d46a', { curl: .5, tip: '#c4ea8e', rows: [6, 5, 4, 2] }); } return s; },
   'cherry-young': () => cherryStem().foliage([[.1, 2.95, 0, 1.02, .84], [-.98, 2.62, .1, .78, .62], [1.0, 2.60, .28, .78, .62], [.1, 3.45, -.15, .72, .58], [-.1, 2.75, -.75, .76, .58], [.05, 2.7, .72, .72, .55]], LEAF.fresh, { clumps: 28, swell: .17, seed: 4 }),
-  'cherry-bird': () => cluster(cherryStem().foliage(CHERRY_CROWN, LEAF.cherry, { clumps: 28, swell: .17, seed: 4, bloom: () => ['#ffc4d3', .70] }), 34, .062, ['#c4122f', '#df3a2c', '#a80f2b'], 2),
+  'cherry-bird': () => cluster(cherryStem().foliage(CHERRY_CROWN, LEAF.fresh, { clumps: 28, swell: .17, seed: 4 }), 38, .066, ['#e0262f', '#f0483a', '#c9152c'], 2),
   'fig-young': () => figStem().foliage(FIG_CROWN, LEAF.fig, { clumps: 34, swell: .14, seed: 9, flat: .22 }),
   'fig-bird': () => cluster(KINDS.fig(), 40, .082, ['#e2574e', '#f08a6a', '#d6455a'], 3),
   // Bishop wood: a wide dense crown on rough red-brown bark, with one old bare branch standing out on top to look out from.

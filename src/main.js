@@ -4,7 +4,7 @@ import { ANIMALS, HABITATS, PLANTS, getAnimal, getAnimalHabitat, getHabitat, get
 import { formatAmount, formatRate, percentOf } from './amount.js';
 import { ANIMAL_MILESTONES, FAMILIARITY_BONUS, FAMILIARITY_STEPS, GROWTH_LEVELS, HABITAT_MILESTONES, OFFLINE_PERCENT, RING_BONUS, SAVE_KEY, advance, advanceFieldHearts, answerQuestion, clearLitter, collectFieldHeart, collectionMultiplier, familiarity, firstRestored, growRing, inviteMigration, isAnimalUnlocked, isBird, islandTime, migrationReward, newGame, nextHabitat, nextQuestion, plantDiscoveries, rankOf, rates, residentCount, restoreHabitat, restoreSave, restoredCount, ringOffer, schedulePhoto, serialize, termSurvey, terrainStage, upgrade, upgradeQuote } from './game.js';
 import { DAILY_MISSIONS, JOURNAL_GOAL, TUTORIAL_LENGTH, claimMission, dailyMissions, missionCopy, missionReward, recordEvent, refillMissions, swapMission } from './missions.js';
-import { BIRDS, BIRD_IDS, TREE_BONUS, WAIT_MS, featherNow, flockOf, growthAt, plantTree, ripeTrees, takeFeather, treeOffers, treeQuote, treesOf, welcome } from './birds.js';
+import { BIRDS, BIRD_IDS, TREE_BONUS, WAIT_MS, comingTo, featherNow, flockOf, growthAt, plantTree, ripeTrees, takeFeather, treeOffers, treeQuote, treesOf, welcome } from './birds.js';
 import { featherSvg } from './feather.js';
 import { QUIZZES } from './quiz.js';
 import { termName } from './terms.js';
@@ -217,11 +217,11 @@ function treeRow({ bird, home, tree }) {
   const key = `${home}:${bird}`, plant = getPlant(BIRDS[bird].plant), name = getAnimal(bird).name, head = text => `<div class="care-row tree-row">${portrait('plant', plant.id)}<div class="care-copy"><p><strong>${text}</strong></p>`;
   if (tree?.arrived) return `${head(plant.name)}<small>${name}常來這裡 · 生命力 +${TREE_BONUS}%</small></div></div>`;
   if (tree) return `${head(`${plant.name}長大中`)}${meter(growthAt(tree, Date.now()) * 100, `${plant.name}長大的進度`)}<small data-tree="${key}"></small></div></div>`;
-  const quote = treeQuote(state, home, bird); return `${head(`種一棵${plant.name}`)}<small>${flockOf(state, bird) ? `會多一隻${name}` : `${name}會飛來`} · 生命力 +${TREE_BONUS}%</small><small>大約 ${timeLeft(quote.minutes * 60_000)}長大</small></div><button class="button primary plant" data-action="plant-tree" data-id="${key}"><span>種下</span><strong>${icon('leaf')} ${formatAmount(quote.cost)}</strong></button></div>`;
+  const quote = treeQuote(state, home, bird); return `${head(`種一棵${plant.name}`)}<small>${flockOf(state, bird) ? `會多一隻${name}` : `${name}會飛來`} · 生命力 +${TREE_BONUS}%</small><small>大約 ${timeLeft(quote.minutes * 60_000)}長大</small><small class="short" hidden></small></div><button class="button primary plant" data-action="plant-tree" data-id="${key}"><span>種下</span><strong>${icon('leaf')} ${formatAmount(quote.cost)}</strong></button></div>`;
 }
 function refreshTrees(now = Date.now()) {
   for (const node of app.querySelectorAll('[data-tree]')) { const tree = state.trees[node.dataset.tree]; if (!tree) continue; const text = now >= tree.ripeAt ? '長好了，鳥快到了' : `還要 ${timeLeft(tree.ripeAt - now)}`; if (node.textContent !== text) node.textContent = text; const bar = node.parentElement.querySelector('.meter span'); if (bar) bar.style.width = `${(growthAt(tree, now) * 100).toFixed(1)}%`; }
-  for (const button of app.querySelectorAll('[data-action="plant-tree"]')) { const quote = treeQuote(state, ...button.dataset.id.split(':')); button.disabled = !quote?.canPlant; if (quote) setHtml(button.querySelector('strong'), `${icon('leaf')} ${formatAmount(quote.cost)}`); }
+  for (const button of app.querySelectorAll('[data-action="plant-tree"]')) { const quote = treeQuote(state, ...button.dataset.id.split(':')); button.disabled = !quote?.canPlant; if (!quote) continue; setHtml(button.querySelector('strong'), `${icon('leaf')} ${formatAmount(quote.cost)}`); const note = button.parentElement.querySelector('.short'), modal = note?.classList.contains('quiz-note'); if (!note) continue; note.hidden = quote.canPlant; const text = `生命力還差 ${formatAmount(quote.cost - state.energy)}${modal ? '。羽毛先幫你收著，夠了再到這個家的卡片上種。' : ''}`; if (!quote.canPlant && note.textContent !== text) note.textContent = text; }
   select('locate-feather').hidden = tab !== 'home' || !featherNow(state);
 }
 function areaCard(area, extra = '') {
@@ -385,7 +385,7 @@ function checkTrees(now) {
 function pickFeather() {
   const feather = featherNow(state); if (!feather) return; takeFeather(state, feather.bird); const { bird, home } = feather, { plant, feather: look, gap, why } = BIRDS[bird], { minutes } = treeQuote(state, home, bird), name = getAnimal(bird).name, tree = getPlant(plant); closeSheet(); refreshStats(); save();
   openModal('撿到一根羽毛', `<div class="feather-find">${featherSvg(bird)}<p>${look}牠從這裡飛過，卻沒有停下來：${gap}。</p></div><div class="tree-find">${portrait('plant', tree.id)}<p><strong>${tree.name}</strong>${why}</p></div><p class="trait">${sticker('leaf')}<span>大約 ${timeLeft(minutes * 60_000)}長大，${name}就會飛來。這個家的生命力也會 +${TREE_BONUS}%。</span></p>
-    <button class="button primary full plant" data-action="plant-tree" data-id="${home}:${bird}"><span>在${getHabitat(home).name}種下${tree.name}</span><strong></strong></button>`, 'feather'); refreshTrees();
+    <button class="button primary full plant" data-action="plant-tree" data-id="${home}:${bird}"><span>在${getHabitat(home).name}種下${tree.name}</span><strong></strong></button><p class="quiz-note short" hidden></p>`, 'feather'); refreshTrees();
 }
 function plantHere(key) {
   const [home, bird] = key.split(':'), planted = plantTree(state, home, bird); if (!planted) return; const name = getPlant(BIRDS[bird].plant).name; if (activeModal) closeModal(); if (tab !== 'home') setTab('home'); closeSheet(); scene?.focusTree(key, 1.5); setTimeout(() => scene?.syncTrees(), 650);
@@ -393,8 +393,10 @@ function plantHere(key) {
 }
 function watchTree(key) { select('toast-root').replaceChildren(); if (activeModal) closeModal(); closeMap(); if (tab !== 'home') setTab('home'); closeSheet(); scene?.focusTree(key); if (state.trees[key] && !state.trees[key].arrived && Date.now() >= state.trees[key].ripeAt) setTimeout(() => bringBirds(key), scene ? 1100 : 0); }
 function bringBirds(key) {
-  const result = welcome(state, key); if (!result) return; waiting.delete(key); scene?.welcome(result); const { bird, home, before, count, xp, promotion } = result, name = getAnimal(bird).name;
-  celebrate(before ? `又來了一隻${name}` : `${name}飛來了`, `${before ? `島上有 ${count} 隻了` : BIRDS[bird].come} · 經驗 +${xp}`, 'feather'); announcePromotion(promotion); if (['manage', 'guide'].includes(tab)) renderPanel(); if (sheet?.id === home) renderSheet(); refreshStats(); save();
+  // They come in from outside the picture. With the whole island in view there is no outside, so they wait until the view has moved.
+  const ripe = state.trees[key]; if (!ripe || ripe.arrived) return; const starts = scene?.entrance(key, comingTo(state, key.split(':')[1])); if (scene && !starts) return;
+  const result = welcome(state, key); if (!result) return; waiting.delete(key); const { bird, home, before, count, xp, promotion } = result, name = getAnimal(bird).name;
+  const tell = () => celebrate(before ? `又來了一隻${name}` : `${name}飛來了`, `${before ? `島上有 ${count} 隻了` : BIRDS[bird].come} · 經驗 +${xp}`, 'feather'); if (scene) scene.welcome(result, starts, tell); else tell(); announcePromotion(promotion); if (['manage', 'guide'].includes(tab)) renderPanel(); if (sheet?.id === home) renderSheet(); refreshStats(); save();
 }
 // ------------------------------------------------------------ things that happen
 function checkProgress(now = Date.now()) {
@@ -503,6 +505,11 @@ document.addEventListener('keydown', event => {
   const modal = select('modal-root').querySelector('.modal'), controls = [...modal.querySelectorAll('button:not([disabled]), a[href]')], first = controls[0], last = controls.at(-1); if (event.shiftKey && [modal, first].includes(document.activeElement)) { event.preventDefault(); last?.focus(); } if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 });
 
+// A finger that comes down on a marker and moves on is after the map, not the marker.
+select('world').addEventListener('pointerdown', event => {
+  if (!scene || event.target === scene.canvas || !event.target.closest('button') || event.button !== 0) return; const from = { x: event.clientX, y: event.clientY }, id = event.pointerId;
+  const move = e => { if (e.pointerId === id && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) { stop(e, true); scene.grab(e, from); } }, stop = (e, taken) => { if (e.pointerId !== id && !taken) return; window.removeEventListener('pointermove', move); for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, stop); }; window.addEventListener('pointermove', move); for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, stop);
+});
 // ------------------------------------------------------------ markers on the island
 // Markers move with the island in every frame, each on a layer of its own, so they never lag behind it or shimmer. Icons slide out
 // over the edge of the screen; labels stop there. Where the cards are, both fade.
@@ -541,8 +548,9 @@ const callbacks = {
   const cover = select('loading'); cover?.classList.add('gone'); setTimeout(() => cover?.remove(), 700); refreshTime(); setTab('home'); save();
   const offline = returned.energy - (returned.passage?.energy ?? 0n);
   if (state.migrated) { state.migrated = false; openModal('島變大了', '<p class="species-fact">這次更新把臺灣轉成橫的，地圖大了很多，動物也重新畫過。你找回的家、照片和圖鑑都還在。</p><p class="species-fact">生命力改用 a、b、c 計數，數字重新算過；接下來照著順序，一次找回一個新的家。</p><button class="button primary full" data-action="dismiss">去看看新的島</button>', 'welcome'); save(); }
+  else if (state.birdNews && BIRD_IDS.some(id => !flockOf(state, id))) openModal('鳥要重新引來了', `<div class="feather-find">${featherSvg('magpie')}<p>鳥不再自己冒出來。先在棲地找到一根羽毛，知道是誰飛過；種下牠要的樹，樹長好了，牠就會從島外飛來。</p></div><p class="species-fact">${BIRD_IDS.some(id => flockOf(state, id)) ? `你拍過照的${BIRD_IDS.filter(id => flockOf(state, id)).map(id => getAnimal(id).name).join('、')}都還在島上，照片和筆記也都在。` : '第一根羽毛已經落在棲地裡了。'}</p><button class="button primary full" data-action="dismiss">知道了</button>`, 'welcome');
   else if (timeAway > 5 * 60_000 && offline > 0n) { const hours = Math.floor(timeAway / 3_600_000), minutes = Math.floor(timeAway / 60_000) % 60; openModal('歡迎回來', `<p class="species-fact">你離開了${hours ? ` ${hours} 小時` : ''}${minutes || !hours ? ` ${minutes} 分鐘` : ''}，島上的動植物都好好的。</p><p class="returned">${sticker('leaf')} 生命力 +${formatAmount(offline)}</p><button class="button primary full" data-action="dismiss">回到島上</button>`, 'welcome'); }
-  if (returned.printed) printed(returned.printed); if (returned.passage) announcePassage(returned.passage);
+  state.birdNews = false; if (returned.printed) printed(returned.printed); if (returned.passage) announcePassage(returned.passage);
   try { if (sessionStorage.getItem('taiwan-life-moved')) { sessionStorage.removeItem('taiwan-life-moved'); toast('接上雲端的進度了。', 'cloud', 5000); } } catch { /* only a message */ } cloud?.resume();
   setInterval(() => { if (document.hidden || replacingStorage) return; checkProgress(); refreshStats(); if (++ticks % 16 === 0) { save(); cloud?.tick(); if (cloud?.choice && !activeModal && tab === 'home') openCloud(); } }, 250);
 })();

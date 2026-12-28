@@ -48,13 +48,19 @@ export class Crowd {
     }
     for (const [id, flock] of Object.entries(flocks)) for (let have = this.birds[id] ?? 0; have < flock; have++) { this.birds[id] = have + 1; this.add(new IslandBird(id, have, this, { seed: 29 + have })); }
   }
-  // New ones fly in from off the island, one behind the other, to the tree that was planted for them. `far`: how far off
-  // they are when they start, so that nobody sees them begin. Returns the first.
-  arrive(id, flock, spot, far = 44) {
-    const side = surfaceAt(spot.x + 16, spot.z + 4) + surfaceAt(spot.x + 28, spot.z + 6) < surfaceAt(spot.x - 16, spot.z + 4) + surfaceAt(spot.x - 28, spot.z + 6) ? 1 : -1; let first = null;
+  // Where the new ones start: off to one side of the tree, over the sea if there is a choice, and far enough out that none of them is in
+  // the picture (`seen`) when it sets off. Null when there is no such place, as when the whole island is in view.
+  offStage(spot, count, seen = null) {
+    const low = side => surfaceAt(spot.x + side * 16, spot.z + 4) + surfaceAt(spot.x + side * 28, spot.z + 6), first = low(1) < low(-1) ? 1 : -1;
+    const row = (side, far) => Array.from({ length: count }, (_, k) => { const x = spot.x + side * (far + k * 3.4), z = spot.z + 6 + (k % 2) * 1.6; return { x, y: Math.max(spot.y, surfaceAt(x, z)) + 11 + (k % 3) * .7, z }; });
+    if (!seen) return row(first, 44); for (let far = 26; far < 150; far += 6) for (const side of [first, -first]) { const line = row(side, far); if (!line.some(({ x, y, z }) => seen(x, y, z))) return line; } return null;
+  }
+  // They fly in from there one behind the other, to the tree that was planted for them. `starts` comes from `offStage`. Returns the first.
+  arrive(id, flock, spot, starts = this.offStage(spot, flock)) {
+    let first = null;
     for (let have = this.birds[id] ?? 0, k = 0; have < flock; have++, k++) {
       this.birds[id] = have + 1; const c = this.add(new IslandBird(id, have, this, { seed: 29 + have })), tree = k ? null : this.perches.find(p => p.bird === id && p.x === spot.x && p.z === spot.z), to = tree ? { x: tree.x, y: tree.y, z: tree.z, ground: false, kind: tree.kind, fruit: BEARING.has(tree.kind) } : this.landing(c, { ground: id === 'pheasant', by: spot }) ?? { x: spot.x + 2, y: groundAt(spot.x + 2, spot.z + 1), z: spot.z + 1, ground: true };
-      const off = far + k * 3.4, z = spot.z + 6 + (k % 2) * 1.6; c.comeIn({ x: spot.x + side * off, y: Math.max(spot.y, surfaceAt(spot.x + side * off, z)) + 11 + (k % 3) * .7, z }, to); first ??= c;
+      c.comeIn(starts[Math.min(k, starts.length - 1)], to); first ??= c;
     }
     return first;
   }

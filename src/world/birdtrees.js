@@ -7,8 +7,8 @@ import { SITES, groundAt, poolDistance, poolsOf, polygonDistance, surfaceAt, tra
 import { plantGeometry, soloPlant, solidRadius } from './flora.js';
 
 const { lerp } = THREE.MathUtils;
-// The plant before it bears, when it bears, how large it gets, and how far it reaches.
-const LOOKS = { cherry: ['cherry-young', 'cherry-bird', 1.20, 1.9], fig: ['fig-young', 'fig-bird', .95, 2.7], bischofia: ['bischofia-young', 'bischofia', 1.10, 2.6], raspberry: ['raspberry-young', 'raspberry', 1.25, 1.8] };
+// The plant before it bears, when it bears, how large it gets, how far it reaches, and what it looks like in blossom shortly before.
+const LOOKS = { cherry: ['cherry-young', 'cherry-bird', 1.20, 1.9, 'cherry'], fig: ['fig-young', 'fig-bird', .95, 2.7], bischofia: ['bischofia-young', 'bischofia', 1.10, 2.6], raspberry: ['raspberry-young', 'raspberry', 1.25, 1.8] };
 const LOW = new Set(['grass', 'flower', 'fern', 'alpinia', 'silvergrass', 'reed', 'lily', 'cane', 'shrub', 'berry']);
 // Finds a place in every home for each bird's plant, where it is seen but does not stand in front of the animals, and clears
 // what grows low there.
@@ -18,9 +18,9 @@ export function keepPlaces(list) {
     const site = SITES[home], flat = plant === 'raspberry', reach = LOOKS[plant][3], near = list.filter(p => Math.hypot(p.x - site.x, p.z - site.z) < site.rx + 8), pools = poolsOf(home), mud = MUD[home], others = given.get(home) ?? given.set(home, []).get(home); let best = null, least = -1e9;
     for (let x = -site.rx; x <= site.rx; x += .6) for (let z = -site.rz; z <= site.rz; z += .6) {
       const px = site.x + x, pz = site.z + z, edge = polygonDistance(site.polygon, px, pz); if (edge < (flat ? 1.7 : 1.4) || pools.some(p => poolDistance(p, x, z) < (flat ? 2.6 : 1.1)) || mud && poolDistance(mud, x, z) < 1 || trailAt(px, pz, 2.3) || surfaceAt(px, pz, 1.04) > groundAt(px, pz) + .25) continue;
-      let room = 9, crown = 9, hidden = 0; for (const p of near) { if (LOW.has(p.kind) && !solidRadius(p.kind)) continue; const d = Math.hypot(p.x - px, p.z - pz); room = Math.min(room, d - solidRadius(p.kind) * p.size); if (LOW.has(p.kind)) continue; crown = Math.min(crown, d); if (p.z > pz && p.z - pz < (flat ? 9 : 6) && Math.abs(p.x - px) < 2.3) hidden++; } if (room < (flat ? 1.0 : .95)) continue;
+      if (Math.abs(x) > 9.5) continue; let room = 9, crown = 9, hidden = 0, hides = 0; for (const p of near) { if (LOW.has(p.kind) && !solidRadius(p.kind)) continue; const d = Math.hypot(p.x - px, p.z - pz); room = Math.min(room, d - solidRadius(p.kind) * p.size); if (p.fixed && !flat && p.z < pz + 1 && pz - p.z < 7.5 && Math.abs(p.x - px) < reach + solidRadius(p.kind) * p.size) hides++; if (LOW.has(p.kind)) continue; crown = Math.min(crown, d); if (p.z > pz && p.z - pz < (flat ? 9 : 6) && Math.abs(p.x - px) < 2.3) hidden++; } if (room < (flat ? 1.0 : .95)) continue;
       const apart = Math.min(9, ...others.map(o => Math.hypot(o.x - px, o.z - pz)), 9), side = Math.abs(x) / site.rx, deep = z / site.rz;
-      const score = Math.min(crown, reach * 1.9) * 1.9 + Math.min(apart, 6) * .7 - (flat ? Math.abs(deep - .22) * 3 + side * 1.4 : Math.abs(side - .50) * 3.4 + Math.abs(deep + .16) * 5 + Math.max(0, deep - .08) * 14) - (crown < 1.6 ? 4 : 0) - hidden * 5 - (apart < 4.4 ? 30 : 0); if (score > least) { least = score; best = { x: px, z: pz }; }
+      const score = Math.min(crown, reach * 1.9) * 1.9 + Math.min(apart, 6) * .7 - (flat ? Math.abs(deep - .22) * 3 + side * 1.4 : Math.abs(side - .50) * 3.4 + Math.abs(deep + .16) * 5 + Math.max(0, deep - .08) * 14) - (crown < 1.6 ? 4 : 0) - hidden * 5 - hides * 7 - (apart < 4.4 ? 30 : 0); if (score > least) { least = score; best = { x: px, z: pz }; }
     }
     best ??= { x: site.x + site.rx * .5, z: site.z - site.rz * .2 }; const spot = { ...best, y: groundAt(best.x, best.z) - .03, home, bird, plant, region: site.region }; others.push(spot); places.set(`${home}:${bird}`, spot);
     for (let i = list.length - 1; i >= 0; i--) { const p = list[i]; if (LOW.has(p.kind) && !p.fixed && Math.hypot(p.x - spot.x, p.z - spot.z) < (flat ? 1.9 : .85) + solidRadius(p.kind)) list.splice(i, 1); }
@@ -51,7 +51,7 @@ export class BirdTrees {
   }
   // Puts up the right model at the right size for its age.
   show(entry, state, now) {
-    const tree = state.trees[entry.key]; if (!tree) return; const [young, grown, size] = LOOKS[entry.spot.plant], g = growthAt(tree, now), kind = g >= 1 ? grown : g < .2 ? 'sapling' : young, scale = g >= 1 ? size : g < .2 ? lerp(.75, 1.35, g / .2) : size * lerp(.34, .96, ((g - .2) / .8) ** .8);
+    const tree = state.trees[entry.key]; if (!tree) return; const [young, grown, size, , bloom] = LOOKS[entry.spot.plant], g = growthAt(tree, now), kind = g >= 1 ? grown : g < .2 ? 'sapling' : bloom && g > .72 ? bloom : young, scale = g >= 1 ? size : g < .2 ? lerp(.75, 1.35, g / .2) : size * lerp(.34, .96, ((g - .2) / .8) ** .8);
     if (kind !== entry.kind) {
       const before = entry.kind; entry.kind = entry.item.kind = kind; if (entry.model) { this.group.remove(entry.model); entry.model.dispose(); } entry.model = soloPlant(kind, entry.item); this.group.add(entry.model); if (before) entry.pop = 0;
       const { crowd } = this.scene, { x, y, z, region, home } = entry.item; if (kind !== 'sapling' && !entry.solid) { entry.solid = true; crowd.place(home).stand({ x, z, r: solidRadius(kind) * size * .9, rank: -1, kind }); }

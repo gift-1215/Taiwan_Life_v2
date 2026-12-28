@@ -87,6 +87,11 @@ function carve(shape, cuts, rest, emit) { let left = shape; for (const [field, n
 const patches = (a, b, k, seed) => { const x = a + Math.sin(b * .37 + seed) * 1.2, z = b + Math.sin(a * .33 - seed) * 1.2; return noise((x * .81 + z * .59) * k + 3, (z * .81 - x * .59) * k, seed) * .60 + noise((x * .42 - z * .91) * k * 1.7, (z * .42 + x * .91) * k * 1.7 + 5, seed + 31) * .40; };
 // A whole cell that an edge runs through is laid in small pieces, so the edge comes out round.
 const pieces = ([[x, z], [x1], [, z1]], n) => { const list = [], s = (x1 - x) / n, t = (z1 - z) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) list.push([[x + i * s, z + j * t], [x + i * s + s, z + j * t], [x + i * s + s, z + j * t + t], [x + i * s, z + j * t + t]]); return list; };
+// A piece of ground cut off by the coast gets the same corners along its straight sides as the small pieces next to it, so no crack opens between them.
+const thirds = (shape, step) => shape.flatMap((p, i) => {
+  const q = shape[(i + 1) % shape.length], axis = Math.abs(p[0] - q[0]) < 1e-6 ? 1 : Math.abs(p[1] - q[1]) < 1e-6 ? 0 : -1; if (axis < 0) return [p]; const lines = [], base = axis ? BOUNDS.z0 : BOUNDS.x0, s = step / 3, low = Math.min(p[axis], q[axis]), high = Math.max(p[axis], q[axis]);
+  for (let m = Math.ceil((low - base) / s - 1e-4); base + m * s < high - 1e-3; m++) if (base + m * s > low + 1e-3) lines.push(axis ? [p[0], base + m * s] : [base + m * s, p[1]]); return [p, ...p[axis] < q[axis] ? lines : lines.reverse()];
+});
 export function makeLand() {
   const quilt = new Quilt(), material = regionMaterial({ flatShading: false });
   const centre = shape => [shape.reduce((s, p) => s + p[0], 0) / shape.length, shape.reduce((s, p) => s + p[1], 0) / shape.length];
@@ -137,10 +142,10 @@ export function makeLand() {
     };
     trace(BOUNDS.x0, BOUNDS.z0, nx, nz, step, fields[k], (shape, i, j) => {
       const n = j * (nx + 1) + i; if (covered[j * nx + i] || above && above[n] > 0 && above[n + 1] > 0 && above[n + nx + 1] > 0 && above[n + nx + 2] > 0) return;
-      const whole = shape.length === 4 && fields[k][n] > 0 && fields[k][n + 1] > 0 && fields[k][n + nx + 1] > 0 && fields[k][n + nx + 2] > 0; if (!whole) return lay(shape, n); const shore = k === 0 && land[n] < 12;
+      const whole = shape.length === 4 && fields[k][n] > 0 && fields[k][n + 1] > 0 && fields[k][n + nx + 1] > 0 && fields[k][n + nx + 2] > 0; if (!whole && !k) { const round = thirds(shape, step), c = centre(round); round.forEach((p, m) => lay([c, p, round[(m + 1) % round.length]], n)); return; } if (!whole) return lay(shape, n); const shore = k === 0 && land[n] < 12;
       const kind = p => { const [x, z] = p, key = Math.round(x * 6) * 8192 + Math.round(z * 6); let v = kinds.get(key); if (v === undefined) kinds.set(key, v = partAt(p) * 8 + (patch(x, z) > 0 ? 1 : 0) + (bank(x, z) > 0 ? 2 : 0) + (shore && sand(x, z) > 0 ? 4 : 0)); return v; }, [x, z] = shape[0], h = step / 2, first = kind(shape[0]), crossed = [shape[1], shape[2], shape[3], [x + h, z + h], [x + h, z], [x, z + h], [x + step, z + h], [x + h, z + step]].some(p => kind(p) !== first);
       // The slope of the beach is laid in small pieces everywhere, so that no hairline opens between large and small ones.
-      if (crossed || k === 0 && land[n] < 6.5) for (const piece of pieces(shape, 3)) lay(piece, n); else lay(shape, n);
+      if (crossed || k === 0 && Math.min(land[n], land[n + 1], land[n + nx + 1], land[n + nx + 2]) < 6.5 || k === 0 && riverDistance(x + h, z + h) < 4.5) for (const piece of pieces(shape, 3)) lay(piece, n); else lay(shape, n);
     }, (p, q) => edges.push([p, q]));
     walls(edges, (x, z) => k === 0 && isSandy(x, z) ? null : [k === 0 ? SEA - 1.1 : k === 1 && isSandy(x, z) ? SEA - .6 : STEPS[k - 1] - .4, y, regionOf(x, z)]);
   }

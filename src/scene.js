@@ -99,7 +99,9 @@ export class IslandScene {
   focusTree(key, zoom = 1.25) { const spot = this.grown?.places.get(key); if (spot) this.travel(spot.x, spot.z - 1.2, zoom); }
   focusFeather() { const { feather } = this.grown ?? {}; if (feather) this.travel(feather.spot.x, feather.spot.z, 1.7); }
   // The birds that a grown tree has drawn come in over the sea.
-  welcome({ bird, key, count }) { const spot = this.grown.places.get(key), view = this.width / this.height * this.distance * Math.tan(this.fov / 2), far = clamp(view + Math.abs(this.at.x - spot.x) + 9, 26, 62), first = this.crowd.arrive(bird, count, spot, far); if (first) this.arrival = { key: first.key, until: this.clock + 20 }; }
+  // `entrance` is where they would start, or null while there is nowhere out of the picture.
+  entrance(key, count) { const spot = this.grown.places.get(key); return spot && this.crowd.offStage(spot, count, (x, y, z) => this.project(tmp.set(x, y, z)).near); }
+  welcome({ bird, key, count }, starts, landed) { const first = this.crowd.arrive(bird, count, this.grown.places.get(key), starts); if (first) { first.landed = landed; this.arrival = { key: first.key, until: this.clock + 20 }; } }
   syncBottle() { if (!this.crowd) return; if (this.state.bottle && !this.bottle) { this.bottle = messageBottle(); const { x, z } = SITES.dune; this.bottle.position.set(x + 12, SEA, z + 17); this.world.add(this.bottle); } if (!this.state.bottle && this.bottle) { this.world.remove(this.bottle); this.bottle = null; } }
   focusBottle() { if (this.bottle) this.travel(this.bottle.position.x, this.bottle.position.z - 3, 1.3); }
   passage(now) {
@@ -129,7 +131,7 @@ export class IslandScene {
   start0() { const last = HABITATS.filter(area => this.state.habitats[area.id]).sort((a, b) => this.state.habitats[b.id].order - this.state.habitats[a.id].order)[0]?.id ?? 'foothill', site = SITES[last]; this.at.set(site.x, site.floor, site.z + 1.5); this.goal = null; }
   follow(key, quiet = false) {
     const c = key && this.crowd?.byKey(key), was = this.following; this.beside = null; this.following = c ? key : null;
-    if (c) { this.met = this.clock; this.pitch = LOW; this.goal = null; this.ownZoom = false; this.wantZoom = this.portraitZoom(c); this.lean = 0; this.aimed = 0; this.aim(c, true); }
+    if (c) { this.met = this.clock; this.pitch = lowFor(c); this.lifted = 0; this.goal = null; this.ownZoom = false; this.wantZoom = this.portraitZoom(c); this.lean = 0; this.aimed = 0; this.aim(c, true); }
     if (was !== this.following && !quiet) this.callbacks.onFollow?.();
   }
   // Close enough that the animal, in the pose it is in, takes up a little over half of the frame.
@@ -138,26 +140,28 @@ export class IslandScene {
   aim(c, first = false) {
     const target = this.focusOf(c, tmp).clone(), o = shapeOf(c, this.clock), some = o.points.filter((_, i) => i % 18 === 7), scene = this.around(c); let best = this.wantYaw, least = Infinity; const d = 62 / this.wantZoom, eye = new THREE.Vector3(), lead = c.speed > .3 && !c.airborne ? new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading)).multiplyScalar(Math.min(2.4, c.speed * 1.1)) : null;
     // Low down where the face is best seen, or higher where bushes and leaves stand in between.
-    let high = this.pitch ?? LOW; const now = high;
-    for (let i = 0; i < 24; i++) for (const pitch of [LOW, MIDDLE, HIGH]) {
-      const yaw = this.wantYaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12, side = Math.abs(wrap(yaw - c.heading)), tilt = Math.max(pitch, Math.min(this.needTilt ?? 0, .7)); let cost = (c.act === 'nest' ? Math.abs(side - 1.95) * 1.1 : side < .35 ? .25 : side < 1.45 ? 0 : side < 1.8 ? .3 : side < 2.05 ? .7 : 1.6) + Math.abs(wrap(yaw - this.wantYaw)) * (first ? .10 : .46) + Math.abs(wrap(yaw)) * .05 + (pitch - LOW) * .85 + (pitch !== now && !first ? .12 : 0); if (cost >= least) continue;
-      eye.set(target.x + Math.sin(yaw) * Math.cos(tilt) * d, target.y + Math.sin(tilt) * d, target.z + Math.cos(yaw) * Math.cos(tilt) * d); eye.y = Math.max(eye.y, surfaceAt(eye.x, eye.z) + .6); const rise = this.canopy?.rise(eye.x, eye.y, eye.z) ?? 0; eye.y += rise; cost += Math.min(1.2, rise * .30);
+    // The height is chosen once, when it starts to go along. After that it only looks for another side, unless nothing else has helped for some time.
+    let high = this.pitch ?? LOW; const now = high, low = lowFor(c), heights = first || this.stuck > 2 ? [low, low + .16, low + .32] : [now], walls = [0, 0];
+    for (let i = 0; i < 24; i++) for (const pitch of heights) {
+      const yaw = this.wantYaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12, side = Math.abs(wrap(yaw - c.heading)), tilt = pitch; let cost = (c.act === 'nest' ? Math.abs(side - 1.95) * 1.1 : side < .35 ? .25 : side < 1.45 ? 0 : side < 1.8 ? .3 : side < 2.05 ? .7 : 1.6) + Math.abs(wrap(yaw - this.wantYaw)) * (first ? .10 : .60) + Math.abs(wrap(yaw)) * .05 + Math.abs(pitch - low) * .85 + (pitch !== now && !first ? .12 : 0); if (cost >= least) continue;
+      eye.set(target.x + Math.sin(yaw) * Math.cos(tilt) * d, target.y + Math.sin(tilt) * d, target.z + Math.cos(yaw) * Math.cos(tilt) * d); eye.y = Math.max(eye.y, surfaceAt(eye.x, eye.z) + .6); const rise = this.canopy?.rise(eye.x, eye.y, eye.z) ?? 0; cost += Math.min(2.4, rise * .9);
       // Not from behind a cliff or a summit: it would only be seen from straight above, or not at all.
-      cost += Math.max(0, clearTilt(target, summits, tilt, yaw, Math.min(46, d), 1.5, .5) - .85) * 6; if (cost >= least) continue;
+      // Nor where the way there leads past one.
+      const wall = Math.max(0, clearTilt(target, summits, pitch, yaw, Math.min(46, d), 1.5, .5) - pitch), way = i % 2; cost += wall * 5 + (walls[way] > .25 ? 1.2 : 0); walls[way] = Math.max(walls[way], pitch === heights[0] ? wall : 0); if (cost >= least) continue;
       if (blocked(eye, eyeTowards(o, eye), { ...scene, using: null })) cost += 1.7;
       // Where it will be in a moment counts as well.
       if (lead && cost < least) { const face = tmp4.copy(eyeTowards(o, eye)).add(lead); eye.add(lead); if (blocked(eye, face, { ...scene, using: null })) cost += 1.1; eye.sub(lead); }
       if (cost < least) for (const p of some) { if (blocked(eye, tmp3.copy(p).lerp(target, .12), scene)) cost += 3.6 / some.length; if (cost >= least) break; }
-      if (cost < least - 1e-6) { least = cost; best = yaw; high = pitch; } if (!i && !first && cost < .72) { i = 99; break; } // Good enough: the view stays where it is.
+      if (cost < least - 1e-6) { least = cost; best = yaw; high = pitch; } if (!i && !first && cost < .95) { i = 99; break; } // Good enough: the view stays where it is.
     }
-    this.pitch = high;
+    this.stuck = heights.length > 1 || least < 1.5 ? 0 : (this.stuck ?? 0) + 1; this.pitch = high;
     this.wantYaw = this.yaw + wrap(best - this.yaw); this.aimCost = least;
   }
   // What can get between the camera and an animal: plants, rocks and whoever else is about.
   around(c) { const n = this.plantsNear; if (!n || Math.hypot(n.x - c.at.x, n.z - c.at.z) > 3 || n.growth !== world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0]) this.plantsNear = { x: c.at.x, z: c.at.z, growth: world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0], list: plantsAround(this.plants, c.at.x, c.at.z, { small: c.height < .6 }) }; return { plants: this.plantsNear.list, others: this.crowd.all.filter(o => o !== c && !o.gone && !o.shy && Math.hypot(o.at.x - c.at.x, o.at.z - c.at.z) < 24), self: c, ground: !c.wet, using: ['reachUp', 'rub', 'climb', 'dig', 'forage', 'sleep'].includes(c.act) && c.thing || c.act === 'pick' && c.mate || null }; }
   focusOf(c, out) { const o = shapeOf(c, this.clock), on = c.act === 'forage' ? .62 : 0; return out.set(c.at.x + (o.x - c.at.x) * .7 + Math.sin(c.heading) * on, o.y + (c.at.y + c.lift - o.lift), c.at.z + (o.z - c.at.z) * .7 + Math.cos(c.heading) * on); } // What it is digging at belongs in the picture.
   changeZoom(multiplier, at = null) {
-    const before = this.wantZoom; this.wantZoom = clamp(before * multiplier, this.mode === 'photo' ? .6 : ZOOM[0], this.mode === 'photo' ? 17 : ZOOM[1]); if (this.following) this.ownZoom = true; if (!at || this.following) return;
+    const before = this.wantZoom; this.easy = 0; this.wantZoom = clamp(before * multiplier, this.mode === 'photo' ? .6 : ZOOM[0], this.mode === 'photo' ? 17 : ZOOM[1]); if (this.following) this.ownZoom = true; if (!at || this.following) return;
     // What is under the fingers stays there.
     const p = this.groundUnder(at); if (p) { const k = 1 - before / this.wantZoom; this.at.x = this.bound('x', this.at.x + (p.x - this.at.x) * k); this.at.z = this.bound('z', this.at.z + (p.z - this.at.z) * k); this.goal = null; }
   }
@@ -190,6 +194,8 @@ export class IslandScene {
       if (lock === 'x' && !this.following) { tap.drift = (tap.drift ?? 0) + dy; if (Math.abs(tap.drift) > 56 && Math.abs(tap.drift) > Math.abs(now.x - tap.x) * .8) lock = 'free'; else dy = 0; }
       this.along = lock === 'x'; this.pan(dx, dy);
     });
+    // A drag may begin on a marker that stands over the island: `from` is where the finger came down.
+    this.grab = (e, from) => { try { canvas.setPointerCapture(e.pointerId); } catch { return; } pointers.set(e.pointerId, from); this.glide.x = this.glide.z = 0; this.held = true; tap = { ...from, moved: false }; lock = null; history = []; this.container.classList.add('dragging'); };
     const end = e => {
       if (!pointers.delete(e.pointerId) || pointers.size) return; this.held = false; this.container.classList.remove('dragging');
       if (tap && !tap.moved && e.type === 'pointerup') this.pick(e); else if (tap?.moved && !this.following) { const now = performance.now(), recent = history.filter(h => now - h.t < 110), span = Math.max(16, now - (recent[0]?.t ?? now)), v = recent.reduce((s, h) => [s[0] + h.dx, s[1] + h.dy], [0, 0]).map(d => d / span * 1000); if (recent.length > 1) { this.glide.x = clamp(v[0], -3200, 3200); this.glide.z = lock === 'x' ? 0 : clamp(v[1], -2200, 2200); } }
@@ -225,7 +231,7 @@ export class IslandScene {
     world.time.value = this.clock * (this.calm ? .4 : 1); this.light(toward(dt, .9)); this.grow(dt);
     // The sea is drawn first where something swims under it, and otherwise last, so hidden water costs nothing.
     this.sea.renderOrder = ['estuary', 'deep-water', 'turtle-shore'].some(id => this.state.habitats[id] && Math.hypot(SITES[id].x - this.at.x, SITES[id].z - this.at.z) < 100) ? -2 : 1;
-    this.move(dt); this.place(); this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    this.move(dt); this.place(dt); this.frustum.setFromProjectionMatrix(matrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     this.crowd.update(dt, { eye: this.camera.position, focus: this.at, frustum: this.frustum, far: 210 / this.scale, fine: 52 / this.scale, subject: this.following }); if (this.frame % 8 === 1) this.flora.focus(this.camera.position, this.scale);
     if (this.shade) { this.shade.made.puppet.update(dt, { act: this.shade.act, T: 6, speed: 0, turn: 0, arch: this.shade.act === 'swim' ? .9 : 0, effort: .5, phase: this.clock * .35 }); }
     for (const [id, entry] of this.debris) { entry.t += dt; for (const { mesh, phase, offsetX } of entry.model.userData.stink ?? []) { const u = (entry.t * .45 + phase) % 1; mesh.position.y = .2 + u * .55; mesh.position.x = offsetX + Math.sin(entry.t * 2 + phase) * .05; mesh.material.opacity = .45 * Math.sin(u * Math.PI); } if (entry.going) { entry.model.scale.setScalar(1.9 * Math.max(0, 1 - entry.t * 3)); if (entry.t > .35) { this.world.remove(entry.model); this.debris.delete(id); } } }
@@ -240,13 +246,13 @@ export class IslandScene {
     if (this.rising) { this.rising.t += dt; if (this.rising.t > RISE_SECONDS * .62 && this.later) { this.crowd.sync(this.later, flocks(this.state)); this.later = null; } if (this.rising.t > RISE_SECONDS) this.rising = null; }
   }
   move(dt) {
-    const c = this.following && this.crowd.byKey(this.following); if (this.following && !c) this.follow(null); this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(this.wantZoom), toward(dt, 5)));
+    const c = this.following && this.crowd.byKey(this.following); if (this.following && !c) this.follow(null); this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(this.wantZoom), toward(dt, c && this.clock < (this.easy ?? 0) ? 1.1 : 5)));
     let y;
     if (c) {
       // What it moves, the view moves with it, so a bird in full flight stays where it is in the frame; the rest is eased.
       const last = this.lastAt; if (last && last.c === c && Math.hypot(c.at.x - last.x, c.at.z - last.z) < 1) { this.at.x += c.at.x - last.x; this.at.z += c.at.z - last.z; this.at.y += (c.at.y - last.y) * (c.airborne || c.wet || c.jump ? .9 : 0); } this.lastAt = { c, x: c.at.x, y: c.at.y, z: c.at.z };
       const f = this.focusOf(c, tmp), k = toward(dt, 7); this.at.x = lerp(this.at.x, f.x, k); this.at.z = lerp(this.at.z, f.z, k); y = f.y; // A new side is looked for now and then, and soon when something has come in between. The player's own choice is left alone for a while.
-      if (this.clock > (this.aimed ?? 0) || !this.held && this.clock > (this.turned ?? -9) + 2.2 && this.clock > (this.lookedAt ?? 0) + .7 && this.covered(c)) { this.lookedAt = this.clock; this.aimed = this.clock + 1.6; this.aim(c); if (!this.ownZoom) { const z = this.portraitZoom(c); if (z / this.wantZoom > 1.2 || z / this.wantZoom < .86) this.wantZoom = z; } } }
+      if (this.clock > (this.aimed ?? 0) || !this.held && this.clock > (this.turned ?? -9) + 2.2 && this.clock > (this.lookedAt ?? 0) + .7 && this.covered(c)) { this.lookedAt = this.clock; this.aimed = this.clock + 1.6; this.aim(c); if (!this.ownZoom) { const z = this.portraitZoom(c); if (z / this.wantZoom > 1.6 || z / this.wantZoom < .78) { this.wantZoom = z; this.easy = this.clock + 4; } } } }
     else {
       const b = this.beside && this.crowd.byKey(this.beside.key); if (b && this.clock < this.beside.until) this.goal = { x: b.at.x, z: b.at.z + 1 }; else this.beside = null;
       if (this.goal) { const k = toward(dt, 3.4), { x } = this.goal, z = this.goal.z + (this.lookHeight() - .8 - Math.max(SEA, groundAt(x, this.goal.z))) / Math.tan(this.tiltNow); this.at.x = lerp(this.at.x, x, k); this.at.z = lerp(this.at.z, z, k); if (!this.beside && Math.hypot(x - this.at.x, z - this.at.z) < .05 && Math.abs(this.lookHeight() - this.at.y) < .05) this.goal = null; }
@@ -257,30 +263,36 @@ export class IslandScene {
       }
       y = this.lookHeight();
     }
-    if (c) this.at.y = lerp(this.at.y, y, toward(dt, 7));
+    if (c) this.at.y = lerp(this.at.y, y, toward(dt, c.airborne || c.wet || c.jump || c.aloft || this.clock < this.met + 1.5 ? 7 : 2)); // A bob of the back is not worth a bob of the whole view.
     else {
       // Where the land rises or falls, the camera slides along its own line of sight. What is in the middle of the picture stays there,
       // and the coast and the sky beyond it keep still, instead of the whole view bobbing up and down with every terrace.
-      const sought = !!this.goal, rise = (y - this.at.y) * toward(dt, this.goal ? 3.4 : this.held || this.glide.x || this.glide.z ? .8 : 1.6), back = rise / Math.tan(this.tiltNow); this.at.y += rise; if (!sought) { this.at.x += Math.sin(this.yaw) * back; this.at.z += Math.cos(this.yaw) * back; }
+      const sought = !!this.goal, rise = (y - this.at.y) * toward(dt, this.goal ? 3.4 : this.held || this.glide.x || this.glide.z ? .8 : Math.abs(this.wantZoom / this.zoom - 1) > .02 ? 1.2 : 0), back = rise / Math.tan(this.tiltNow); this.at.y += rise; if (!sought) { this.at.x += Math.sin(this.yaw) * back; this.at.z += Math.cos(this.yaw) * back; }
     }
     const swing = (this.wantYaw - this.yaw) * toward(dt, c ? 3.0 : 5), most = c && this.clock > (this.met ?? 0) + 1.5 ? 1.25 * dt : c ? 9 : 2.2 * dt; this.yaw += clamp(swing, -most, most); const s = this.wantedShift(), k = toward(dt, 6); this.shift.x = lerp(this.shift.x, s.x, k); this.shift.y = lerp(this.shift.y, s.y, k);
   }
   // The height of the land in view, evened out over some distance.
   lookHeight() { const { x, z } = this.goal ?? this.at; let sum = 0; for (const [a, b] of AROUND) sum += Math.max(SEA, groundAt(x + a, z + b)); return sum / AROUND.length + .8; }
-  place() {
+  place(dt = 1 / 60) {
     const l = lens(this.zoom, this.camera.aspect), c = this.following && this.crowd.byKey(this.following); // Changing over from one lens to the other keeps everything the same size on the screen.
-    this.long = lerp(this.long ?? 1, c ? 0 : 1, .09); this.fov = lerp(l.close, l.fov, this.long); this.distance = lerp(62 / this.zoom, l.distance * Math.tan(l.fov / 2) / Math.tan(l.close / 2), this.long) * Math.tan(l.close / 2) / Math.tan(this.fov / 2); let tilt = c ? (this.pitch ?? LOW) + this.lean : l.tilt;
+    this.long = lerp(this.long ?? 1, c ? 0 : 1, .09); this.fov = lerp(l.close, l.fov, this.long); this.distance = lerp(62 / this.zoom, l.distance * Math.tan(l.fov / 2) / Math.tan(l.close / 2), this.long) * Math.tan(l.close / 2) / Math.tan(this.fov / 2); let tilt = l.tilt;
     // Only a portrait looks further down to see over a cliff. The view of the land keeps its angle: homes are laid out so that nothing stands in front of them.
-    if (c && (this.frame % 2 || !this.needTilt)) this.needTilt = clearTilt(this.at, summits, LOW, this.yaw, Math.min(46, this.distance), 1.25, .5); if (c) tilt = Math.max(tilt, this.needTilt); else this.needTilt = 0; this.tiltNow = lerp(this.tiltNow, tilt, !c ? .10 : this.needTilt > this.tiltNow + .01 ? .24 : .06);
+    if (c && (this.frame % 2 || !this.needTilt)) this.needTilt = clearTilt(this.at, summits, LOW, this.wantYaw, Math.min(46, this.distance), 1.1, .5); if (!c) this.needTilt = 0;
+    // While it goes along with an animal the camera keeps its height: if it rose and sank with every bush in between, the trees would seem to
+    // grow and shrink. Leaves that come
+    // right in front of the lens dissolve instead. Only where a cliff would hide the animal does it glide up, and then stays there for a while.
+    if (c) {
+      const need = this.needTilt; if (need > this.pitch + .01 && this.clock > this.met + 1.5) { this.lifted = Math.max(this.lifted ?? 0, need); this.liftedAt = this.clock; } else if (this.clock > (this.liftedAt ?? 0) + 4) this.lifted = 0;
+      const want = Math.max(this.pitch ?? LOW, this.lifted ?? 0), first = this.clock < this.met + 1.4, most = first ? 1.2 : this.needTilt > this.level + .2 ? .45 : .11, pace = clamp((want - this.level) * (first ? 4 : 1.1), -most, most); this.tip = lerp(this.tip ?? 0, pace, toward(dt, first ? 9 : 2.2)); this.level += this.tip * dt; this.tiltNow = this.level + this.lean;
+    } else { this.tiltNow = lerp(this.tiltNow, tilt, .10); this.level = this.tiltNow; this.tip = 0; }
     const { camera, distance: d, yaw } = this, t = this.tiltNow; camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * d, this.at.y + Math.sin(t) * d, this.at.z + Math.cos(yaw) * Math.cos(t) * d); const floor = surfaceAt(camera.position.x, camera.position.z) + .6;
-    if (c) { if (camera.position.y < floor) camera.position.y = floor; this.back = 0; }
+    if (c) { this.over = lerp(this.over ?? 0, Math.max(0, floor - camera.position.y), toward(dt, 5)); camera.position.y += this.over; this.back = 0; }
     else {
       // Close to a summit it backs away along the same line, and never tips up.
       let far = 0; for (let i = 0; i < 24 && this.at.y + Math.sin(t) * (d + far) < surfaceAt(this.at.x + Math.sin(yaw) * Math.cos(t) * (d + far), this.at.z + Math.cos(yaw) * Math.cos(t) * (d + far)) + .8; i++) far += 1.5;
       this.back = lerp(this.back ?? 0, far, .10); if (this.back > .01) camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * (d + this.back), this.at.y + Math.sin(t) * (d + this.back), this.at.z + Math.cos(yaw) * Math.cos(t) * (d + this.back));
     }
-    // Round and over the crowns, never through them.
-    const need = c && this.canopy ? this.canopy.rise(camera.position.x, camera.position.y, camera.position.z) : 0; this.over = lerp(this.over ?? 0, need, need > (this.over ?? 0) ? .30 : .10); camera.position.y += this.over; camera.lookAt(this.at); nearLens.value = c ? .7 : 1.4;
+    camera.lookAt(this.at); nearLens.value = 1.4;
     camera.fov = this.fov / RAD; camera.near = Math.max(.12, d * .02); camera.setViewOffset(this.width, this.height, -this.shift.x, -this.shift.y, this.width, this.height); camera.updateMatrixWorld(); this.sky.position.copy(camera.position); this.world.fog.near = 150 + d; this.world.fog.far = 520 + d * 2;
     const span = clamp(d * this.scale * .72, 9, 62), snap = span / 512; this.sun.target.position.set(Math.round(this.at.x / snap) * snap, this.at.y, Math.round((this.at.z - span * .12) / snap) * snap); this.sun.position.copy(this.sun.target.position).add(SUN); this.sun.target.updateMatrixWorld(); const cam = this.sun.shadow.camera; if (Math.abs(cam.right - span) > span * .06) { cam.left = cam.bottom = -span; cam.right = cam.top = span; cam.updateProjectionMatrix(); this.sun.shadow.normalBias = .02 + span * .0011; }
   }
@@ -336,4 +348,4 @@ export class IslandScene {
 const summits = (x, z) => surfaceAt(x, z, .97);
 // How far a sweep goes: to just past the last home at either end.
 const SHORE = [Math.min(...HABITATS.map(({ id }) => SITES[id].x)) - 4, Math.max(...HABITATS.map(({ id }) => SITES[id].x)) + 4];
-const AROUND = [[0, 0], ...[4, 9, 14].flatMap((r, k) => Array.from({ length: 6 }, (_, i) => [Math.cos(i * 1.047 + k * .5) * r, Math.sin(i * 1.047 + k * .5) * r]))], LOW = .30, MIDDLE = .56, HIGH = .82, RAD = Math.PI / 180, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmp4 = new THREE.Vector3(), ndc = new THREE.Vector2(), matrix = new THREE.Matrix4(), upward = new THREE.Vector3(), up = h => upward.set(0, h, 0);
+const AROUND = [[0, 0], ...[4, 9, 14].flatMap((r, k) => Array.from({ length: 6 }, (_, i) => [Math.cos(i * 1.047 + k * .5) * r, Math.sin(i * 1.047 + k * .5) * r]))], LOW = .36, lowFor = c => c.height < 1.35 ? .52 : c.height < 2 ? .44 : LOW, RAD = Math.PI / 180, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmp4 = new THREE.Vector3(), ndc = new THREE.Vector2(), matrix = new THREE.Matrix4(), upward = new THREE.Vector3(), up = h => upward.set(0, h, 0);

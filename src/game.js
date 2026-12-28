@@ -74,7 +74,7 @@ export function newGame(timestamp = Date.now()) {
     habitats: {}, photos: {}, pairs: {}, unreadPhotos: [], printing: null, litter: [], nextLitterAt: 0, lastLitterStyle: null,
     xp: 0, missions: [], missionSerial: 0, quizzes: {}, tutorial: 0, rings: 0, finished: false, journal: { day: '', stamps: 0 },
     daily: { day: '', missions: 0 }, term: { id: '', count: 0, done: false }, termStamps: [], migrated: false, swiped: false,
-    trees: {}, feathers: [], lodgers: [],
+    trees: {}, feathers: [], lodgers: [], birdNews: false,
     fieldHearts: {}, bottle: null, nextBottleAt: 0, migration: null,
     settings: { sound: false, reducedMotion: false },
   };

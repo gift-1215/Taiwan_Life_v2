@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { lens } from '../src/camera.js';
 import { ANIMALS } from '../src/data.js';
 import { createAnimal, unpack } from '../src/critters/index.js';
 import { Crowd } from '../src/life/crowd.js';
@@ -77,8 +79,18 @@ test('牠們不會疊在一起，不會穿過灌木和岩石，不會走進水�
 test('新來的鳥從島外一隻接一隻飛進來，停到為牠種的樹上', () => {
   world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), crowd = new Crowd(list), dt = 1 / 20; crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 1]))); assert.ok(crowd.all.every(c => !['magpie', 'barbet', 'eagle', 'pheasant'].includes(c.id)), 'no bird before a tree');
   for (const [key, spot] of list.places) {
-    const [home, bird] = key.split(':'), kind = { magpie: 'cherry-bird', barbet: 'fig-bird', eagle: 'bischofia', pheasant: 'raspberry' }[bird]; crowd.perch({ ...spot, kind, size: 1.1, home, bird }); const had = crowd.birds[bird] ?? 0, first = crowd.arrive(bird, had + 2, spot, 40), came = crowd.all.filter(c => c.id === bird).slice(-2); assert.equal(came.length, 2); assert.equal(first, came[0]);
+    const [home, bird] = key.split(':'), kind = { magpie: 'cherry-bird', barbet: 'fig-bird', eagle: 'bischofia', pheasant: 'raspberry' }[bird]; crowd.perch({ ...spot, kind, size: 1.1, home, bird }); const had = crowd.birds[bird] ?? 0, first = crowd.arrive(bird, had + 2, spot), came = crowd.all.filter(c => c.id === bird).slice(-2); assert.equal(came.length, 2); assert.equal(first, came[0]);
     for (const c of came) { assert.ok(Math.hypot(c.at.x - spot.x, c.at.z - spot.z) > 36, 'starts well off'); assert.ok(c.airborne); } let down = null, was = first.at.clone(); for (let t = 0; t < 30 && !down; t += dt) { crowd.update(dt); assert.ok(first.at.distanceTo(was) / dt < 12, `${key} jumps`); was.copy(first.at); if (!first.airborne) down = t; }
     assert.ok(down, `${key} never comes down`); assert.ok(Math.hypot(first.at.x - spot.x, first.at.z - spot.z) < (bird === 'pheasant' ? 6 : .5), `${key} comes down ${Math.hypot(first.at.x - spot.x, first.at.z - spot.z).toFixed(1)} away`);
   }
+});
+
+test('不管鏡頭看著哪裡、拉多近多遠，新來的鳥都不會在畫面裡憑空出現', () => {
+  const list = plan(), crowd = new Crowd(list), camera = new PerspectiveCamera(45, 1, .5, 2400), v = new Vector3(); let waits = 0, all = 0;
+  for (const aspect of [390 / 844, 844 / 390, 1280 / 800]) for (const zoom of [.32, .6, 1.05, 2, 3.4]) for (const site of Object.values(SITES)) {
+    const { tilt, fov, distance: d } = lens(zoom, aspect); camera.aspect = aspect; camera.fov = MathUtils.radToDeg(fov); camera.position.set(site.x, site.floor + Math.sin(tilt) * d, site.z + 1.5 + Math.cos(tilt) * d); camera.lookAt(site.x, site.floor, site.z + 1.5); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    const seen = (x, y, z, edge = 1.15) => { v.set(x, y, z).project(camera); return Math.abs(v.x) < edge && Math.abs(v.y) < edge && v.z < 1; };
+    for (const [key, spot] of list.places) { all++; const starts = crowd.offStage(spot, 3, seen); if (!starts) { waits++; continue; } assert.equal(starts.length, 3); for (const { x, y, z } of starts) assert.ok(!seen(x, y, z, 1), `${key} seen from ${site.id} at ${zoom}`); }
+  }
+  assert.ok(waits < all * .1, `${waits} of ${all} have to wait`);
 });

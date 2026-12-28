@@ -34,7 +34,9 @@ export const treeKey = (home, bird) => `${home}:${bird}`;
 export const treesOf = state => Object.entries(state.trees).map(([key, tree]) => { const [home, bird] = key.split(':'); return { key, home, bird, ...tree }; });
 export const isTreeHere = (state, home, bird) => !!state.trees[treeKey(home, bird)];
 // How many of them live on the island now.
-export function flockOf(state, bird) { const trees = BIRDS[bird].homes.filter(home => state.trees[treeKey(home, bird)]?.arrived).length; return trees ? BIRDS[bird].first + trees - 1 : state.lodgers.includes(bird) ? 1 : 0; }
+export function flockOf(state, bird) { const trees = BIRDS[bird].homes.filter(home => state.trees[treeKey(home, bird)]?.arrived).length; return (trees ? BIRDS[bird].first + trees - 1 : 0) + (state.lodgers.includes(bird) ? 1 : 0); }
+// How many come to the next tree.
+export const comingTo = (state, bird) => BIRDS[bird].homes.some(home => state.trees[treeKey(home, bird)]?.arrived) ? 1 : BIRDS[bird].first;
 export const flocks = state => Object.fromEntries(BIRD_IDS.map(bird => [bird, flockOf(state, bird)]));
 export const grownTrees = (state, home) => BIRD_IDS.filter(bird => state.trees[treeKey(home, bird)]?.arrived).length;
 export const growthAt = (tree, now) => tree.arrived ? 1 : Math.max(0, Math.min(1, (now - tree.plantedAt) / Math.max(1, tree.ripeAt - tree.plantedAt)));
@@ -74,6 +76,7 @@ export function readTrees(state, saved, now) {
     for (const [key, tree] of Object.entries(saved.trees)) { const [home, bird] = key.split(':'); if (!state.habitats[home] || !BIRDS[bird]?.homes.includes(home) || !when(tree?.plantedAt) || !when(tree.ripeAt)) continue; const plantedAt = Math.min(now, tree.plantedAt); state.trees[treeKey(home, bird)] = { plantedAt, ripeAt: Math.max(plantedAt, Math.min(tree.ripeAt, plantedAt + GROW_MINUTES.at(-1) * MINUTE)), arrived: tree.arrived === true }; if (!state.feathers.includes(bird)) state.feathers.push(bird); }
     return;
   }
+  state.birdNews = Object.keys(state.habitats).length > 0;
   for (const bird of BIRD_IDS) {
     if (!Object.keys(saved.photos ?? {}).some(key => key.startsWith(`${bird}:`)) && !saved.quizzes?.[bird]) continue; state.feathers.push(bird);
     const home = BIRDS[bird].homes.find(id => state.habitats[id]); if (home) { const at = Math.min(now, state.habitats[home].restoredAt); state.trees[treeKey(home, bird)] = { plantedAt: at, ripeAt: at, arrived: true }; } else state.lodgers.push(bird);

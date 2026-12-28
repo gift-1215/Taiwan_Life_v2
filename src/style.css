@@ -283,7 +283,7 @@ button .icon { pointer-events: none; }
 
 /* ---- Map markers ---- */
 /* They are moved with `translate` alone, which costs no layout and no repainting. */
-:is(.litter-pin, .debris-pin, .heart-pin, .choice-pin, .arrival-pin, .tree-pin) { left: 0; top: 0; will-change: translate, opacity; transition: opacity .18s ease-out, visibility 0s; }
+:is(.litter-pin, .debris-pin, .heart-pin, .choice-pin, .arrival-pin, .tree-pin) { left: 0; top: 0; touch-action: none; will-change: translate, opacity; transition: opacity .18s ease-out, visibility 0s; }
 :is(.litter-pin, .debris-pin, .heart-pin, .choice-pin, .arrival-pin, .tree-pin).covered { opacity: 0; visibility: hidden; transition: opacity .18s ease-out, visibility 0s .18s; }
 .debris-pin, .heart-pin { width: 44px; height: 44px; }
 .debris-pin .icon.sticker { width: 30px; height: 30px; }
@@ -626,6 +626,7 @@ button .icon { pointer-events: none; }
 .tree-row { grid-template-columns: 46px 1fr auto; gap: 10px; }
 .tree-row .portrait { width: 46px; height: 46px; border-radius: 12px; background: #eaf3dc; }
 .tree-row .care-copy strong { font-size: 14px; }
+.short { color: #a4502f; font-weight: 650; }
 .plant { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .tree-row .plant { flex-direction: column; gap: 1px; min-height: 48px; padding: 5px 13px; font-size: 13px; }
 .plant strong { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }

@@ -8,7 +8,7 @@ export class Place {
   constructor(id, plants) {
     const site = this.site = SITES[id]; this.id = id; this.pools = poolsOf(id).map(([x, z, rx, rz]) => ({ x: site.x + x, z: site.z + z, rx, rz, raw: [x, z, rx, rz] }));
     const mud = MUD[id]; this.mud = mud ? { x: site.x + mud[0], z: site.z + mud[1], rx: mud[2], rz: mud[3] } : null;
-    this.solid = plants.filter(p => p.home === id && solidRadius(p.kind)).map(p => ({ x: p.x, z: p.z, r: solidRadius(p.kind) * p.size * (TREES.has(p.kind) ? .8 : 1), rank: p.rank, kind: p.kind }));
+    this.solid = plants.filter(p => p.home === id && solidRadius(p.kind)).map(p => ({ x: p.x, z: p.z, r: solidRadius(p.kind) * p.size * (TREES.has(p.kind) ? .8 : p.kind === 'mound' ? 1.24 : 1), rank: p.rank, kind: p.kind }));
     // A long pond is a row of circles to walk round.
     this.wet = this.pools.flatMap(({ x, z, rx, rz }) => { const n = Math.max(1, Math.round(rx / rz * 1.4)); return Array.from({ length: n }, (_, i) => ({ x: x + (n === 1 ? 0 : (i / (n - 1) * 2 - 1) * (rx - rz * .85)), z, r: rz + .35, rank: 0, wet: true })); });
     // Where a trail leaves on a raised bank there is a step to keep clear of.

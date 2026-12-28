@@ -92,7 +92,7 @@ export class IslandBird extends Flyer {
   go() { const to = this.next; this.next = null; this.leave({ ...to, heading: to.heading ?? undefined }, { clear: 5 + this.random() * 2.5 }); this.spot = to; this.mode = 'fly'; this.lift = 0; }
   update(dt, near) {
     this.left -= dt;
-    if (this.mode === 'fly') { const up = this.fly(dt); if (this.airborne) this.behaviorKey = this.id === 'eagle' ? 'soar' : 'fly'; if (!up) { this.at.y = this.spot.y; this.todo = this.life.moves[0] + Math.floor(this.random() * (this.life.moves[1] - this.life.moves[0] + 1)); this.stay(); } this.settle(dt, near); return; }
+    if (this.mode === 'fly') { const up = this.fly(dt); if (this.airborne) this.behaviorKey = this.id === 'eagle' ? 'soar' : 'fly'; if (!up) { this.landed?.(); this.landed = null; this.at.y = this.spot.y; this.todo = this.life.moves[0] + Math.floor(this.random() * (this.life.moves[1] - this.life.moves[0] + 1)); this.stay(); } this.settle(dt, near); return; }
     if (this.mode === 'soar') { this.soar(dt); this.settle(dt, near); return; }
     if (this.mode === 'wait') { this.wait -= dt; this.speed = 0; this.play('stand'); if (this.wait <= 0) this.go(); this.settle(dt, near); return; }
     if (this.mode === 'quarrel') { this.argue(dt); this.settle(dt, near); return; }
