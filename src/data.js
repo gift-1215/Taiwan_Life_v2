@@ -1,6 +1,7 @@
 const wildlife = (id, name, scientific, designation, fact, source, habits) => ({
   id, name, scientific, designation, fact, source,
-  behaviors: habits.map(([key, title, note, stars], index) => ({ key, title, note: note ?? fact, stars: stars ?? index + 1 })),
+  // `rare` 1–3: how much patience it takes to see.
+  behaviors: habits.map(([key, title, note, rare], index) => ({ key, title, note: note ?? fact, rare: rare ?? (key === 'rest' ? 1 : Math.min(2, index + 1)) })),
 });
 
 export const ANIMALS = [
@@ -10,9 +11,9 @@ export const ANIMALS = [
     ['drink', '池畔喝水', '山羌常在有水源的林緣活動。靠近水邊時，牠會停下腳步、低頭喝水。', 2],
   ]),
   wildlife('magpie', '臺灣藍鵲', 'Urocissa caerulea', '臺灣特有種', '黑色的頭、紅色的嘴與腳，加上一雙淡黃色眼睛。尾羽很長，末端有醒目的白斑。家族成員會一起照顧幼鳥。', 'https://www.taiwan.nps.gov.tw/home/zh-tw/eco-gallery/21330.html', [
-    ['walk', '林間日常'], ['rest', '枝上歇息', '藍鵲用腳趾抓住樹枝歇息，收翅停棲時，尤其容易看見牠的白色長尾尖。'],
-    ['fly', '展翅越過林冠', '臺灣藍鵲會用大幅振翅和短暫滑翔穿越林冠。家族成員一起飛時，有時會前後排成一列。'],
-    ['squabble', '枝間拌嘴', '藍鵲會用響亮的叫聲、張翅和短距離追逐與同伴互動。', 2],
+    ['walk', '地面覓食', '藍鵲不只待在樹上，也常飛到地面跳著走，翻找昆蟲和掉落的果實。'], ['rest', '枝上歇息', '藍鵲用腳趾抓住樹枝歇息，收翅停棲時，尤其容易看見牠的白色長尾尖。'],
+    ['fly', '展翅越過林冠', '臺灣藍鵲會用大幅振翅和短暫滑翔穿越林冠。家族成員一起飛時，常一隻接一隻排成一列，俗稱「長尾陣」。'],
+    ['squabble', '同伴拌嘴', '藍鵲會用響亮的叫聲、張翅和短距離追逐與同伴互動。', 2],
   ]),
   wildlife('salmon', '櫻花鉤吻鮭', 'Oncorhynchus masou formosanus', '臺灣特有亞種', '臺灣的櫻花鉤吻鮭終生留在高山淡水溪流。牠的背部偏青黑，肚子銀白，體側有一排深色橢圓斑。', 'https://www.taiwan.nps.gov.tw/home/zh-tw/eco-gallery/21309.html', [
     ['swim', '溪中巡游'],
@@ -20,15 +21,15 @@ export const ANIMALS = [
     ['feed', '迎流短衝', '溪水把水生昆蟲帶過鮭魚的停留處。牠們會短距離衝出來，攔截漂流的食物。'],
   ]),
   wildlife('frog', '臺北樹蛙', 'Zhangixalus taipeianus', '臺灣特有種', '這隻翠綠的樹蛙會在涼冷的冬季繁殖。腳趾末端像小吸盤，能攀住濕滑的葉面。', 'https://iesn.tfri.gov.tw/News_ContentFrogs.aspx?c4=%E6%A8%B9%E8%9B%99%E7%A7%91&n=7775&s=20102', [
-    ['walk', '水畔枝葉'], ['rest', '伏在枝上', '臺北樹蛙平時行蹤隱密。伏在枝葉上時，翠綠的體色和周圍的植物相近。'],
+    ['walk', '水畔走動'], ['rest', '伏著不動', '臺北樹蛙平時行蹤隱密。伏在草葉間時，翠綠的體色和周圍的植物相近。'],
     ['call', '鼓起喉嚨鳴叫', '繁殖季的雄蛙會在水域附近鳴叫求偶。喉嚨的鳴囊鼓起時，可以幫助聲音傳得更遠。'],
-    ['splash', '枝頭躍入水中', '樹蛙會從水邊枝葉跳進池裡。游泳時，兩條後腿同時蹬水，接著收腿滑行。', 2],
+    ['splash', '躍入水中', '樹蛙會從水邊跳進池裡。游泳時，兩條後腿同時蹬水，接著收腿滑行。', 2],
     ['insect', '伸舌捕蟲', '飛蟲靠近時，樹蛙會迅速伸出舌頭捕捉牠。', 3],
   ]),
   wildlife('hare', '臺灣野兔', 'Lepus sinensis formosus', '臺灣特有亞種', '耳朵長、後腿有力，灰褐色的毛能融入草地。多在入夜後外出，白天會躲在植被或倒木間休息。', 'https://www.zoo.gov.taipei/News_Content.aspx?n=BD065B2FA7782989&s=762BDC6DE81502D9&sms=72544237BBE4C5F6', [
     ['walk', '草坡日常'], ['rest', '縮在草中', '野兔白天常在遮蔽物旁休息。伏低身子時，灰褐色的毛會融進枯草的顏色。'],
     ['groom', '抬爪洗臉', '野兔會用前爪梳理臉上的毛，清掉沾上的草屑和灰塵。'],
-    ['shelter', '鑽進草坡淺穴', '臺灣野兔會利用草叢、低窪、岩縫或現成的洞穴躲藏。', 2],
+    ['shelter', '躲進草叢淺窩', '臺灣野兔會利用草叢、低窪、岩縫或現成的洞穴躲藏。', 2],
   ]),
   wildlife('pangolin', '穿山甲', 'Manis pentadactyla', '臺灣原生動物', '鱗片一層層覆在背上，遇到威脅時會把頭和尾巴捲進身體。牠靠長舌舔食螞蟻和白蟻。', 'https://www.forest.gov.tw/0008047', [
     ['walk', '林地日常'], ['rest', '伏地休息', '穿山甲多在夜裡覓食，白天通常躲在洞穴裡休息。居住洞穴和尋找螞蟻的覓食洞穴有不同用途。'],
@@ -81,9 +82,85 @@ export const ANIMALS = [
     ['wave', '揮舞大螯', '雄性招潮蟹會在泥灘上高舉並節奏性地揮動大螯，吸引雌蟹並提醒鄰居保持距離。', 2],
     ['rest', '洞口警戒', '一有風吹草動，招潮蟹會停下腳步並豎起細長的眼柄觀察，隨時準備橫行退回泥洞。', 2],
   ]),
+  wildlife('macaque', '臺灣獼猴', 'Macaca cyclopis', '臺灣特有種', '臺灣獼猴是臺灣唯一的原生猴子，白天活動，由母猴和小猴組成的家族是猴群的核心。牠們住在海拔三千公尺以下的森林，主要吃果實，吃下的種子會跟著糞便散播到別處。', 'https://ndltd.ncl.edu.tw/handle/sg3jfr', [
+    ['walk', '林間日常'], ['rest', '坐著歇息', '獼猴白天活動，走走停停。休息時常挺直上身坐著，兩手空出來抓癢或吃東西。'],
+    ['fruit', '捧著果實吃', '獼猴的食物以果實為主。吃下的種子會跟著糞便落到別處，替森林播種。'],
+    ['groom', '互相理毛', '獼猴會翻開同伴的毛，挑掉皮屑和小蟲。理毛也能讓家族成員更親近。', 3],
+    ['climb', '爬上珊瑚礁岩', '高雄壽山是一座珊瑚礁石灰岩構成的山。這裡的獼猴常在岩石上走動、張望。', 2],
+  ]),
+  wildlife('sika', '臺灣梅花鹿', 'Cervus nippon taiouanus', '臺灣特有亞種', '梅花鹿的毛是栗紅色，身上有一排排白色斑點。野外的族群大約在 1969 年消失，1984 年起在墾丁復育，1994 年第一次放回野外。', 'https://tdr.lib.ntu.edu.tw/handle/123456789/55576', [
+    ['walk', '草坡日常'], ['graze', '低頭吃草', '梅花鹿吃草和嫩葉。低頭時，耳朵還是會轉來轉去留意周圍。'],
+    ['rest', '伏在草地', '梅花鹿會收起四肢伏在草地上休息，一邊把先前吃下的草反芻再嚼一次。'],
+    ['rub', '用角磨樹幹', '公鹿會用角磨擦樹幹。樹皮上留下的痕跡，是研究人員尋找牠們的線索。', 2],
+    ['alert', '抬頭警戒', '發現動靜時，梅花鹿會停下來抬高頭，尾巴豎起露出白色的毛，隨時準備跑開。', 2],
+  ]),
+  wildlife('boar', '臺灣野豬', 'Sus scrofa taivanus', '臺灣特有亞種', '野豬有長長的鼻子和一對小獠牙，背上長著硬鬃毛。牠會用鼻子翻開泥土，找地下的根莖和小蟲，低海拔到中海拔的山區都有牠的蹤跡。', 'https://tdr.lib.ntu.edu.tw/handle/123456789/621', [
+    ['walk', '林下日常'], ['root', '用鼻子翻土', '野豬的鼻子又硬又靈敏，能一邊拱開泥土一邊聞出食物在哪裡。翻過的地面會留下明顯的痕跡。'],
+    ['rest', '伏地休息', '吃飽以後，野豬會找個隱密的地方伏下來休息。'],
+    ['mud', '泥漿裡打滾', '野豬會在泥水裡打滾。乾掉的泥巴能幫牠降溫，也能擋住蚊蟲。', 3],
+  ]),
+  wildlife('serow', '臺灣野山羊', 'Capricornis swinhoei', '臺灣特有種', '臺灣野山羊是臺灣唯一的野生牛科動物，公羊和母羊都有一對終生不換的短角。蹄子能張開抓住岩石，所以很會爬峭壁，平常多半獨自活動。', 'https://conservation.forest.gov.tw/File.aspx?fno=65405', [
+    ['walk', '岩壁邊日常'], ['graze', '低頭吃葉', '野山羊吃樹葉、嫩芽和草，常在陡坡和岩壁邊找食物。'],
+    ['climb', '站上大理石岩', '野山羊的蹄子能張開，抓穩岩石表面。站在高處，四周的動靜都看得清楚。', 2],
+    ['rest', '伏地歇息', '野山羊多半獨來獨往，會挑視野好又安靜的地方伏下來反芻。'],
+    ['mark', '用腺體做記號', '野山羊的眼睛下方有腺體。牠會把分泌物抹在岩石或枝幹上，告訴別的山羊這裡有主人。', 2],
+  ]),
+  wildlife('squirrel', '白面鼯鼠', 'Petaurista lena', '臺灣特有種', '白面鼯鼠有白色的臉和肚子，背部是紅褐色。牠白天睡在樹洞裡，晚上出來吃嫩葉、嫩芽和果實。張開前後腳之間的飛膜，可以滑翔五十公尺以上。', 'https://taieol.tw/pages/239159', [
+    ['walk', '霧林日常'], ['nibble', '捧著嫩葉吃', '白面鼯鼠用前腳捧著食物吃。嫩葉、嫩芽和果實都在牠的菜單上。'],
+    ['climb', '爬上樹幹', '滑翔只能由高往低，所以鼯鼠落地以後會先爬上另一棵樹。', 2],
+    ['glide', '張開飛膜滑翔', '飛膜連著前腳和後腳。張開以後像一張風箏，長尾巴負責保持平衡。', 3],
+    ['rest', '貼著樹幹睡覺', '白面鼯鼠是夜行動物，白天在樹上休息，野外多半躲在樹洞裡。', 2],
+  ]),
+  wildlife('sambar', '臺灣水鹿', 'Rusa unicolor swinhoii', '臺灣特有亞種', '臺灣水鹿是臺灣體型最大的原生草食動物，很喜歡靠近水源，也愛泡泥水。清晨是牠最活躍的時候，公鹿每年春天會長出新的角。', 'https://conservation.forest.gov.tw/File.aspx?fno=61737', [
+    ['walk', '高山草坡日常'], ['graze', '低頭吃箭竹', '玉山箭竹草坡是水鹿重要的食物來源。牠們通常不到五隻一起活動。'],
+    ['drink', '池邊喝水', '水鹿喜歡靠近水源，高山上的水池邊常能找到牠的腳印。', 2],
+    ['mud', '泡泥水浴', '水鹿會在水池邊的泥地翻滾。泥水能幫牠降溫，也能擋住蚊蟲。', 3],
+    ['rest', '伏地反芻', '水鹿伏下來的時候，嘴巴還是動個不停。牠正在把先前吃下的草再嚼一次。'],
+  ]),
+  wildlife('marten', '黃喉貂', 'Martes flavigula chrysospila', '臺灣特有亞種', '黃喉貂的喉嚨和胸口是鮮黃色，頭、腳和尾巴是深褐色。牠們會成群合作，連比自己大得多的山羌都能獵捕，所以有「羌仔虎」的稱號。塔塔加是最容易遇見牠的地方。', 'https://www.taiwannews.com.tw/zh/news/6013375', [
+    ['walk', '蹦跳前進'], ['track', '低頭追蹤氣味', '黃喉貂一天能走七到二十八公里。牠會低頭嗅聞地面，跟著氣味尋找獵物。'],
+    ['look', '立起來張望', '黃喉貂會用後腳站起來，越過箭竹看清楚遠處的動靜。', 2],
+    ['chase', '成群追逐', '黃喉貂常兩三隻一起行動，互相追逐，也一起追捕獵物。', 3],
+    ['rest', '趴著歇息', '黃喉貂多半在白天活動，跑累了會趴下來休息一會兒。'],
+  ]),
+  wildlife('dolphin', '臺灣白海豚', 'Sousa chinensis taiwanensis', '臺灣特有亞種', '臺灣白海豚只住在西海岸，離岸大約五公里以內、水深不到二十公尺的淺海。小時候是深灰色，長大才慢慢變成粉白色。目前不到一百隻。', 'https://www.thenewslens.com/article/252936', [
+    ['swim', '淺海巡游'], ['leap', '躍出海面', '白海豚有時會整隻躍出水面，再濺起大片水花落下。', 2],
+    ['spy', '探頭看海面', '白海豚會把頭直直伸出水面，看看周圍的情況。這個動作叫作浮窺。', 3],
+    ['calf', '帶著小海豚', '小海豚一身深灰色，會緊跟在媽媽旁邊游，省下不少力氣。', 3],
+  ]),
+  wildlife('bat', '臺灣狐蝠', 'Pteropus dasymallus formosus', '臺灣特有亞種', '臺灣狐蝠是臺灣最大的蝙蝠，脖子有一圈金黃色的毛。牠不靠回聲找路，靠的是大眼睛和鼻子。綠島是牠原本的家，龜山島和花蓮也有，全部估計只有一百多隻。', 'https://conservation.forest.gov.tw/File.aspx?fno=83065', [
+    ['rest', '倒掛歇息', '狐蝠白天倒掛在樹上，用翼膜把自己包起來，像披著一件斗篷。'],
+    ['stretch', '展開翼膜', '醒來以後，狐蝠會張開翅膀伸展，舔一舔翼膜，把它整理乾淨。', 2],
+    ['feed', '取食榕果', '榕果是狐蝠很重要的食物。牠吸走果汁，把種子帶到別處，幫森林播種。', 2],
+    ['fly', '黃昏起飛', '天色變暗以後，狐蝠才離開樹枝，在樹林間來回飛行找食物。', 3],
+  ]),
+  wildlife('pheasant', '黑長尾雉', 'Syrmaticus mikado', '臺灣特有種', '黑長尾雉又叫帝雉，公鳥全身藍黑色，尾羽上有一道道白色橫紋，眼睛周圍是紅色。牠住在海拔一千六百到三千三百公尺的森林底層，起霧的時候特別容易遇見。', 'https://catalog.digitalarchives.tw/item/00/5c/67/36.html', [
+    ['walk', '霧中漫步'], ['peck', '撥土找食', '帝雉在地面找食物，一邊走一邊用腳撥開落葉，啄食嫩葉、果實和小蟲。'],
+    ['rest', '靜靜歇息', '感覺安全的時候，帝雉會停下來理羽或閉眼休息。', 2],
+    ['fly', '短距離飛行', '帝雉平常用走的，受到驚擾或要越過溪谷時才會拍翅飛起。', 3],
+  ]),
+  wildlife('barbet', '五色鳥', 'Psilopogon nuchalis', '臺灣特有種', '五色鳥身上有綠、藍、黃、紅、黑五種顏色。牠幾乎不下到地面，總是待在樹上，會用厚實的嘴在樹幹上鑿洞築巢。叫聲「郭、郭、郭」，很像敲木魚。', 'https://nbrp.sinica.edu.tw/uploads/ckeditor/attachments/1202/%E4%BA%94%E8%89%B2%E9%B3%A5.pdf', [
+    ['call', '樹梢敲木魚', '五色鳥鳴叫時喉嚨會一鼓一鼓，叫聲像廟裡敲木魚，常常聽得到卻找不到牠。', 2],
+    ['fruit', '啄食果實', '五色鳥愛吃榕果之類的小果實，也會抓昆蟲餵幼鳥。'], ['rest', '收翅歇息', '身上的綠色和樹葉很接近。停著不動的時候，很難發現牠。'],
+    ['fly', '樹冠間穿梭', '五色鳥的翅膀不大，拍得很快，常直直飛過兩棵樹之間。', 2],
+  ]),
+  wildlife('eagle', '大冠鷲', 'Spilornis cheela hoya', '臺灣特有亞種', '大冠鷲又叫蛇鵰，主要吃蛇。牠會趁著上升氣流盤旋，兩翼微微上揚成淺淺的 V 字，翅膀下方有一條明顯的白帶。一窩只生一顆蛋。', 'https://www.nmns.edu.tw/scienceimages/no6/9d31ebe9-ff3b-11eb-a9e7-47209e113cf8/', [
+    ['soar', '乘著氣流盤旋', '天氣晴朗、地面變暖以後，大冠鷲會隨著上升氣流盤旋，幾乎不用拍翅。'],
+    ['perch', '停棲守望', '大冠鷲會停在高處，盯著地面找蛇。黃色的眼睛和嘴基很醒目。', 2],
+    ['stretch', '展翅整理', '停棲時，大冠鷲會張開翅膀伸展，順便曬太陽、整理羽毛。', 3],
+  ]),
 ];
 
-export const LAGOON_ANIMALS = new Set(['spoonbill', 'mudskipper', 'fiddlercrab']);
+// Birds belong to no habitat: they turn up all over the island once enough homes are back.
+export const BIRD_ARRIVALS = { magpie: 1, barbet: 2, eagle: 4, pheasant: 8 };
+// Neighbours that move in together with a habitat's main animal.
+export const COMPANIONS = { mudskipper: 'spoonbill-lagoon', fiddlercrab: 'spoonbill-lagoon' };
+// When each animal is out and about. A well-framed photograph taken then earns the third star.
+const daylight = ['day', 'dawn', 'dusk'], twilight = ['dawn', 'dusk'], dark = ['night', 'dusk', 'dawn'];
+export const ACTIVE = {
+  muntjac: twilight, hare: dark, macaque: ['day'], civet: ['night'], sika: twilight, pangolin: ['night'], boar: dark, serow: twilight, squirrel: ['night'], frog: ['night', 'dusk'], leopardcat: dark, salmon: ['day'], sambar: ['dawn', 'night'], marten: ['day'], bear: ['day'],
+  dolphin: ['day'], bat: ['night', 'dusk'], turtle: ['night', 'dusk'], whale: ['day'], spoonbill: twilight, mudskipper: ['day'], fiddlercrab: ['day'], magpie: daylight, barbet: ['day', 'dawn'], eagle: ['day'], pheasant: twilight,
+};
 
 export const LITTER = [
   { id: 'cigarette', name: '菸蒂', weight: 3 },
@@ -113,63 +190,42 @@ export const PLANTS = [
   tree('lagerstroemia', '九芎', 'Lagerstroemia subcostata', '樹皮會成片剝落，露出平滑的淺色樹幹。夏天的白色小花有皺褶，像捏過的薄紙。', 'https://nativetree.forest.gov.tw/Tree/Info/537d727947db486b9412642bc677fe71'),
   tree('fig', '雀榕', 'Ficus superba var. japonica', '雀榕有開展的樹冠。成熟的小榕果會吸引白鼻心、鳥類和其他動物前來覓食。', 'https://pingtung.forest.gov.tw/all-news/0062079'),
   tree('oak', '青剛櫟', 'Quercus glauca', '常綠闊葉樹，葉片上端可見鋸齒。秋冬成熟的橡實是臺灣黑熊會取食的堅果。', 'https://theme.forest.gov.tw/forestplant/Info/000076'),
+  tree('mangrove', '海茄苳', 'Avicennia marina', '海茄苳是紅樹林的一員，長在會漲退潮的泥灘上，是臺灣西南沿海最常見的紅樹林植物。落葉變成碎屑，養活許多魚蝦蟹。', 'https://www.forest.gov.tw/MagazineFile/5245'),
+  tree('treefern', '筆筒樹', 'Cyathea lepifera', '長得像樹的大型蕨類，可以長到十公尺高。老葉掉落後，樹幹上會留下一個個橢圓形的葉痕。', 'https://kmweb.moa.gov.tw/subject/subject.php?id=16987'),
+  tree('cypress', '紅檜', 'Chamaecyparis formosensis', '臺灣特有的大樹，和臺灣扁柏合稱檜木。它們長在雲霧繚繞的中高海拔山區，木材帶有特別的香氣。', 'https://www.forest.gov.tw/MagazineFile/6822'),
+  tree('fir', '臺灣冷杉', 'Abies kawakamii', '長在高山上的針葉樹，常和玉山箭竹草坡相鄰，是臺灣亞高山最有代表性的森林。', 'https://www.nps.gov.tw/filesys/dl/type3/142/2270_5a20b834e9076e5afda939b68fc820af.pdf'),
+  tree('cane', '玉山箭竹', 'Yushania niitakayamensis', '高山草坡的主角。長在空曠處的只有膝蓋高，長在針葉林裡的卻能超過四公尺。', 'https://www.nps.gov.tw/filesys/dl/type3/81/286_609a06e74491779ae9245ed3f7d9d993.pdf'),
 ];
 
-const area = (id, name, animal, style, plants, landmarks) => ({ id, name, animal, style, plants, landmarks });
+const area = (id, name, animal, plants, landmarks, region, trait, where) => ({ id, name, animal, plants, landmarks, region, trait, where });
+// In the order they are found: round the lowlands of the west and south, up the east coast, into the mountains and
+// out to sea. New homes can simply be added to the end.
 export const HABITATS = [
-  area('foothill', '淺山林緣', 'muntjac', 'meadow', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩大峭壁', '榕樹溪谷']),
-  area('rain-tree', '欒樹林', 'magpie', 'canopy', ['koelreuteria', 'elaeocarpus', 'camphor', 'cherry'], ['杜英林帶', '欒樹雙層高台', '山櫻林谷']),
-  area('rain-pool', '雨水池', 'frog', 'pond', ['alpinia', 'pittosporum', 'lagerstroemia', 'elaeocarpus'], ['海桐溪岸', '九芎濕地林', '連通淺水灣']),
-  area('dune', '濱丘草地', 'hare', 'grass', ['pittosporum', 'alpinia', 'cherry', 'lagerstroemia'], ['月桃風坡', '雙峰沙丘', '長草藏身谷']),
-  area('log-valley', '土坡谷', 'pangolin', 'valley', ['zanthoxylum', 'lagerstroemia', 'camphor', 'alpinia'], ['九芎谷林', '赤土洞穴崖', '土丘溪谷']),
-  area('fern-ridge', '月桃林', 'civet', 'fruit', ['alpinia', 'fig', 'elaeocarpus', 'camphor'], ['雀榕大樹林', '果樹山頭', '雙層溪谷']),
-  area('ridge', '石虎台地', 'leopardcat', 'ridge', ['lagerstroemia', 'pittosporum', 'elaeocarpus', 'zanthoxylum'], ['巨岩與海桐林緣', '西側層岩峭壁', '台地岩泉']),
-  area('cloud-forest', '霧嶺山林', 'bear', 'mountain', ['oak', 'camphor', 'zanthoxylum', 'lagerstroemia'], ['樟樹登山林', '霧嶺第二山頭', '山頭雙泉林']),
-  area('spring-creek', '高山溪谷', 'salmon', 'stream', ['oak', 'elaeocarpus', 'camphor', 'cherry'], ['杜英溪岸林', '峽谷巨石群', '山櫻深潭']),
-  area('turtle-shore', '潮間沙灣', 'turtle', 'beach', ['pittosporum', 'alpinia', 'fig', 'camphor'], ['草沙交界長岸', '外伸弧形沙嘴', '雙灣沿岸林']),
-  area('deep-water', '東部深水海溝', 'whale', 'ocean', [], ['深海藍流', '外海海溝', '交會湧升流']),
+  area('foothill', '淺山林緣', 'muntjac', ['camphor', 'cherry', 'alpinia', 'fig'], ['整片山櫻林', '砂岩巨石', '榕樹濃蔭'], '臺中、南投的淺山', ['樣樣平均', '樣樣平均，適合剛開始的調查員', {}]),
+  area('dune', '濱丘草地', 'hare', ['pittosporum', 'alpinia'], ['月桃風坡', '長草藏身處', '林投防風帶'], '雲林的海岸草地', ['照顧棲地便宜 20%', '砂地好整理，種草種樹都省力', { land: 80 }]),
+  area('spoonbill-lagoon', '黑面琵鷺潟湖', 'spoonbill', ['mangrove', 'pittosporum'], ['海茄苳新林', '蘆葦岸', '紅樹林水道'], '臺南的潟湖', ['觀察點數 +30%', '琵鷺成群覓食，收愛心得到的點數更多', { hearts: 130 }]),
+  area('coral', '礁岩猴林', 'macaque', ['fig', 'camphor'], ['雀榕大樹', '珊瑚礁岩群', '刺竹林'], '高雄的珊瑚礁山', ['動物省 20%', '果樹多、不愁吃，照顧動物便宜 20%', { care: 80 }]),
+  area('fern-ridge', '月桃林', 'civet', ['alpinia', 'fig', 'elaeocarpus', 'camphor'], ['雀榕大樹林', '漿果叢', '杜英山坡'], '高雄、屏東的淺山', ['生命力 +20%', '果樹茂密，生命力多 20%，還會遇見紫斑蝶', { energy: 120 }]),
+  area('cape', '恆春草坡', 'sika', ['pittosporum'], ['林投坡', '珊瑚礁台', '疏林草原'], '恆春半島的草坡', ['觀察點數 +30%', '鹿群親人又好拍，收愛心得到的點數更多', { hearts: 130 }]),
+  area('log-valley', '土坡谷', 'pangolin', ['zanthoxylum', 'lagerstroemia', 'camphor', 'alpinia'], ['九芎谷林', '赤土洞穴', '竹林谷'], '臺東的低山', ['動物省 20%', '土坡鬆軟、蟻窩多，照顧動物便宜 20%', { care: 80 }]),
+  area('rift', '縱谷林緣', 'boar', ['koelreuteria', 'camphor'], ['欒樹花帶', '河谷巨石', '竹叢'], '花東縱谷', ['照顧棲地便宜 20%', '野豬會幫忙翻土，種草種樹都省力', { land: 80 }]),
+  area('gorge', '大理石峽谷', 'serow', ['oak', 'zanthoxylum'], ['大理石岩階', '青剛櫟岩壁', '白石塔群'], '太魯閣的峽谷', ['生命力 +20%', '溪谷濕潤，生命力多 20%', { energy: 120 }]),
+  area('mist', '檜木霧林', 'squirrel', ['cypress', 'treefern'], ['紅檜新林', '筆筒樹谷', '霧中巨石'], '宜蘭的雲霧森林', ['觀察點數 +30%', '夜裡熱鬧，收愛心得到的點數更多', { hearts: 130 }]),
+  area('rain-pool', '雨水池', 'frog', ['alpinia', 'treefern', 'pittosporum', 'lagerstroemia'], ['海桐水岸', '九芎濕地林', '筆筒樹蔭'], '臺北近郊的低山', ['生命力 +20%', '水邊草木長得快，生命力多 20%', { energy: 120 }]),
+  area('ridge', '石虎台地', 'leopardcat', ['lagerstroemia', 'pittosporum', 'elaeocarpus', 'zanthoxylum'], ['海桐林緣', '巨岩台', '杜英林'], '苗栗的淺山', ['照顧棲地便宜 20%', '淺山地勢平緩，種草種樹都省力', { land: 80 }]),
+  area('spring-creek', '高山溪谷', 'salmon', ['oak', 'elaeocarpus', 'fir', 'cherry'], ['杜英溪岸林', '峽谷巨石群', '山櫻深潭'], '雪山山區的溪流', ['生命力 +20%', '溪水帶來養分，生命力多 20%', { energy: 120 }]),
+  area('alpine', '箭竹高草原', 'sambar', ['cane', 'fir'], ['冷杉林', '高山巨石', '百合花坡'], '合歡、能高一帶的高山', ['動物省 20%', '箭竹鮮嫩，照顧動物便宜 20%', { care: 80 }]),
+  area('saddle', '塔塔加鞍部', 'marten', ['fir', 'cane', 'oak'], ['鐵杉林', '倒木坡', '鞍部巨石'], '玉山西側的鞍部', ['觀察點數 +30%', '黃喉貂活潑愛玩，收愛心得到的點數更多', { hearts: 130 }]),
+  area('cloud-forest', '霧嶺山林', 'bear', ['oak', 'cypress', 'camphor', 'zanthoxylum'], ['樟樹山林', '黑熊巨石', '櫟樹結實'], '玉山東側的深山', ['生命力 +20%', '森林最茂密，生命力多 20%', { energy: 120 }]),
+  area('estuary', '河口淺海', 'dolphin', [], ['魚群回來', '清澈海灣', '母子海域'], '苗栗到嘉義的淺海', ['照顧棲地便宜 20%', '漁船讓出航道，海域容易恢復', { land: 80 }], 'sea'),
+  area('grove', '綠島榕林', 'bat', ['fig'], ['雀榕結果', '林投海岸', '百年榕林'], '綠島', ['動物省 20%', '榕果結不完，照顧動物便宜 20%', { care: 80 }]),
+  area('turtle-shore', '潮間沙灣', 'turtle', ['pittosporum'], ['林投沙岸', '珊瑚礁岸', '沙灣海岸林'], '蘭嶼的沙灘', ['觀察點數 +30%', '小海龜一批批孵化，收愛心得到的點數更多', { hearts: 130 }]),
+  area('deep-water', '東部深海', 'whale', [], ['深海藍流', '外海海溝', '交會湧升流'], '花蓮外海', ['生命力 +20%', '湧升流帶來養分，生命力多 20%', { energy: 120 }], 'sea'),
 ];
-
-export const SPOONBILL_LAGOON = area('spoonbill-lagoon', '黑面琵鷺潟湖', null, 'lagoon', [], []);
-// Roughly where each habitat stands on the map of Taiwan, shown with its name.
-export const REGIONS = {
-  'foothill': '臺中、南投的淺山',
-  'rain-tree': '中央山脈東側山麓',
-  'rain-pool': '南投的低海拔山區',
-  'dune': '雲林、嘉義的海岸草地',
-  'log-valley': '臺東的低山',
-  'fern-ridge': '高雄、屏東的淺山',
-  'ridge': '苗栗、臺中的淺山',
-  'cloud-forest': '玉山一帶的山林',
-  'spring-creek': '雪山山區的溪流',
-  'turtle-shore': '蘭嶼的沙灘',
-  'deep-water': '花蓮外海',
-  'spoonbill-lagoon': '臺南的潟湖',
-};
-// Land kept free on purpose: it stays blank paper until a later update brings species here.
-export const UNSURVEYED = [
-  // `label` is a spot in the sea beside the land, so the name never covers the coast it belongs to.
-  { id: 'north', name: '北海岸', longitude: 121.53, latitude: 25.17, label: [120.74, 25.14] },
-  { id: 'south', name: '恆春半島', longitude: 120.80, latitude: 22.06, label: [121.24, 21.99] },
-  { id: 'green-island', name: '綠島', longitude: 121.50, latitude: 22.69, label: [121.52, 22.42] },
-];
-
-// What each habitat is best at, so choosing the next one is a real choice. `effect` changes only that habitat.
-export const TRAITS = {
-  foothill: { tag: '樣樣平均', text: '樣樣平均，適合剛開始的調查員', effect: {} },
-  'rain-tree': { tag: '愛心 +30%', text: '藍鵲一家熱鬧，每顆愛心多 30%', effect: { hearts: 130 } },
-  'rain-pool': { tag: '生命力 +20%', text: '水邊草木長得快，生命力多 20%，還會打開潟湖', effect: { energy: 120 } },
-  dune: { tag: '棲地省 20%', text: '砂地好整理，照顧棲地便宜 20%', effect: { land: 80 } },
-  'log-valley': { tag: '動物省 20%', text: '土坡鬆軟、蟻窩多，照顧動物便宜 20%', effect: { care: 80 } },
-  'fern-ridge': { tag: '愛心 +30%', text: '果樹引來更多動靜，每顆愛心多 30%', effect: { hearts: 130 } },
-  ridge: { tag: '棲地省 20%', text: '淺山地勢平緩，照顧棲地便宜 20%', effect: { land: 80 } },
-  'cloud-forest': { tag: '生命力 +20%', text: '森林最茂密，生命力多 20%，還會遇見紫斑蝶', effect: { energy: 120 } },
-  'spring-creek': { tag: '生命力 +20%', text: '溪水帶來養分，生命力多 20%', effect: { energy: 120 } },
-  'turtle-shore': { tag: '愛心 +30%', text: '小海龜一批批孵化，每顆愛心多 30%', effect: { hearts: 130 } },
-  'deep-water': { tag: '棲地省 20%', text: '調查船熟悉這條航線，照顧棲地便宜 20%', effect: { land: 80 } },
-};
+export const isSea = id => HABITATS.find(habitat => habitat.id === id)?.where === 'sea';
 
 export const getAnimal = id => ANIMALS.find(animal => animal.id === id);
 export const getPlant = id => PLANTS.find(plant => plant.id === id);
-export const getHabitat = id => id === SPOONBILL_LAGOON.id ? SPOONBILL_LAGOON : HABITATS.find(habitat => habitat.id === id);
-export const getAnimalHabitat = id => LAGOON_ANIMALS.has(id) ? SPOONBILL_LAGOON : HABITATS.find(habitat => habitat.animal === id);
+export const getHabitat = id => HABITATS.find(habitat => habitat.id === id);
+// The habitat an animal lives in; birds that roam the island have none.
+export const getAnimalHabitat = id => HABITATS.find(habitat => habitat.animal === id) ?? (COMPANIONS[id] ? getHabitat(COMPANIONS[id]) : undefined);

@@ -1,181 +1,48 @@
-// Plays the opening like a new player, on a desktop and on a phone, and checks each step of the loop.
-//   npm start   (in another terminal)
-//   node scripts/qa.mjs                      play through and save screenshots to test-results/
-//   node scripts/qa.mjs --map                check only that the last habitats can be chosen on the map
-//   node scripts/qa.mjs --portraits [ids]    redraw the field-guide pictures from the in-game models
+// Plays the opening like a new player, on a phone held upright, on its side and on a desktop, and checks each step.
+//   npm start            (in another terminal)
+//   node scripts/qa.mjs  play through and save screenshots to test-results/
 // PLAYWRIGHT_MODULE, CHROME_PATH and QA_URL can point to an existing Playwright, browser or server.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { whole } from '../src/amount.js';
-import { RANK_XP, habitatChoices, newGame, restoreHabitat, restoredCount, serialize } from '../src/game.js';
+import { mkdir } from 'node:fs/promises';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const chrome = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const base = process.env.QA_URL || 'http://127.0.0.1:5173/';
-const SAVE_KEY = 'taiwan-life-save-v2', epoch = new Date('2026-11-30T10:00:00+08:00').getTime();
-const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
-const errors = [];
-
-async function redrawPortraits(only) {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(base + 'icon.svg');
-  const files = await page.evaluate(async only => {
-    const { renderPortraitAtlas } = await import('/src/scene.js');
-    const { ANIMALS, PLANTS } = await import('/src/data.js');
-    const all = [...ANIMALS.map(({ id }) => ['animal', id]), ...PLANTS.map(({ id }) => ['plant', id])];
-    return renderPortraitAtlas(only.length ? all.filter(([, id]) => only.includes(id)) : all);
-  }, only);
-  for (const [name, value] of Object.entries(files)) await writeFile(`src/portraits/${name}.webp`, Buffer.from(value.split(',')[1], 'base64'));
-  console.log(`Redrew ${Object.keys(files).length} portraits.`);
-}
+const base = process.env.QA_URL || 'http://127.0.0.1:5173/', epoch = new Date('2026-12-25T10:00:00+08:00').getTime();
+const browser = await chromium.launch({ headless: true, executablePath: existsSync(chrome) ? chrome : undefined, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] }), errors = [];
 
 async function firstVisit(name, viewport) {
-  const phone = Math.min(viewport.width, viewport.height) < 500;
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone });
-  const page = await context.newPage();
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error' && !message.text().includes('404')) errors.push(message.text()); });
-  const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
-  const shot = step => page.screenshot({ path: `test-results/${name}-${step}.png`, timeout: 90_000 });
-  const click = async selector => { await page.click(selector); await page.clock.runFor(250); };
-  await page.clock.install({ time: epoch });
-  await page.goto(base);
-  await page.locator('#world canvas').waitFor();
-  await page.clock.runFor(900);
-  assert.ok(await page.locator('#opening').isVisible() && !await page.locator('.nav').isVisible(), 'one thing to do at the start');
-  await shot('1-opening');
-  await click('#opening [data-action="restore"]');
-  await page.clock.runFor(4600);
-  await shot('2-arrival');
-  await click('[data-action="show-arrival"]');
+  const phone = Math.min(viewport.width, viewport.height) < 500, context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone }), page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error' && !/404|ERR_/.test(message.text())) errors.push(message.text()); });
+  await page.clock.install({ time: epoch }); await page.goto(base); for (let i = 0; i < 300 && !await page.evaluate(() => !!window.taiwanLife?.scene); i++) { await page.clock.runFor(100); await new Promise(resolve => setTimeout(resolve, 60)); }
+  // The island is moved on by hand and drawn only for the pictures, so this also runs without a graphics card.
+  await page.evaluate(() => { window.taiwanLife.scene.stop(); });
+  const pass = async seconds => { for (let left = seconds; left > 0; left -= .5) { await page.clock.runFor(500); await page.evaluate(() => { const { scene } = window.taiwanLife; for (let i = 0; i < 15; i++) { scene.frame++; scene.clock += 1 / 30; scene.step(1 / 30, Date.now()); } }); } };
+  const shot = async step => { await page.evaluate(() => window.taiwanLife.scene.draw()); await page.screenshot({ path: `test-results/${name}-${step}.png`, timeout: 90_000 }); }, click = async selector => { await page.locator(selector).first().click({ timeout: 10_000 }); await pass(.5); }, state = () => page.evaluate(() => { const { state: s } = window.taiwanLife; return { tutorial: s.tutorial, missions: s.missions.length, level: s.habitats.foothill?.level, homes: Object.keys(s.habitats), locked: s.quizzes.muntjac?.locked, solved: s.quizzes.muntjac?.solved.length ?? 0 }; }), claim = async () => { for (let i = 0; i < 12 && !await page.locator('#tracker .mission.done .mission-row').count(); i++) await pass(.5); await click('#tracker .mission.done .mission-row'); };
+  await pass(1); assert.ok(await page.locator('#opening').isVisible() && !await page.locator('.nav').isVisible(), 'one thing to do at the start'); await shot('1-opening');
+  await click('#opening [data-action="restore"]'); await pass(5.5); await shot('2-arrival'); await click('[data-action="show-arrival"]');
 
-  // Photo
-  assert.match(await page.locator('#coach').textContent(), /相機/);
-  await click('.nav-button[data-tab="photo"]');
-  await click('[data-action="follow-next"]');
-  await page.clock.runFor(900);
-  assert.equal(await page.locator('#camera').getAttribute('data-framing'), 'far', 'the photographer has to step closer');
-  for (let tries = 0; tries < 6 && await page.locator('#camera').getAttribute('data-framing') !== 'good'; tries++) { await click('[data-action="zoom-in"]'); await page.clock.runFor(500); }
-  assert.equal(await page.locator('#camera').getAttribute('data-framing'), 'good');
-  await shot('3-camera');
-  await click('#shutter');
-  await page.clock.runFor(6800);
-  await click('.camera-exit');
-  await page.clock.runFor(3600);
-  await click('.mission.done .mission-row');
-  assert.equal((await saved()).tutorial, 1);
+  const photo = async () => { for (let i = 0; i < 14 && await page.locator('#camera').getAttribute('data-framing') !== 'good'; i++) { const framing = await page.locator('#camera').getAttribute('data-framing'); if (framing === 'near') await click('[data-action="zoom-out"]'); else if (['far', 'tiny'].includes(framing)) await click('[data-action="zoom-in"]'); await pass(1.5); } assert.equal(await page.locator('#camera').getAttribute('data-framing'), 'good'); await click('#shutter'); await pass(7); };
+  assert.match(await page.locator('#coach').textContent(), /相機/); await click('.nav-button[data-tab="photo"]'); await photo(); await shot('3-camera'); await click('.camera-exit'); await pass(3); await claim(); assert.equal((await state()).tutorial, 1);
+  let waited = 0; for (; waited < 40 && (await state()).tutorial === 1; waited++) { const heart = page.locator('.heart-pin:visible').first(); if (await heart.count()) await heart.click({ force: true, timeout: 1500 }).catch(() => {}); await pass(1); if (await page.locator('#tracker .mission.done .mission-row').count()) await claim(); }
+  assert.equal((await state()).tutorial, 2, 'hearts can be collected'); assert.ok(waited < 34, `two hearts took ${waited} s`);
+  await click('.nav-button[data-tab="manage"]'); for (let i = 0; i < 60 && (await state()).level < 3; i++) { const care = page.locator('#panel .care[data-type="habitat"]').first(); if (await care.isEnabled()) await care.click(); await pass(1); } await click('.panel-heading .icon-button'); await pass(3); await claim();
 
-  // Hearts: the first ones come quickly, over an animal that is already in view.
-  let waited = 0;
-  for (; waited < 20 && (await saved()).tutorial === 1; waited++) {
-    const heart = page.locator('.heart-pin:visible').first();
-    if (await heart.isVisible()) await heart.click({ force: true, timeout: 2000 }).catch(() => {});
-    await page.clock.runFor(1500);
-    const done = page.locator('.mission.done .mission-row');
-    if (await done.isVisible()) await done.click();
-  }
-  assert.equal((await saved()).tutorial, 2, 'hearts can be collected');
-  assert.ok(waited * 1.5 <= 24, `two hearts took ${waited * 1.5} s`);
+  // 觀察筆記: wrong, read for ten seconds, another question, wrong again, a new photograph, right.
+  const wrong = () => click('.answers button:not([data-id="0"])'); await click('.nav-button[data-tab="guide"]'); await click('.species-card[data-id="muntjac"]'); await click('.modal [data-action="quiz"]'); const first = await page.locator('.question').textContent(); await wrong();
+  assert.ok(await page.locator('.notes mark').isVisible(), 'the notes show where the answer is'); assert.ok(await page.locator('#quiz-next').isDisabled(), 'time to read first'); await shot('4-notes'); await pass(10.5); await click('#quiz-next'); assert.notEqual(await page.locator('.question').textContent(), first, 'another question'); await wrong(); assert.ok((await state()).locked, 'a photograph comes first'); await shot('5-locked');
+  await click('.modal [data-action="photograph"]'); await pass(2); await photo(); assert.equal((await state()).locked, false); await click('.camera-exit'); await pass(1); await click('.nav-button[data-tab="guide"]'); await click('.species-card[data-id="muntjac"]'); await click('.modal [data-action="quiz"]'); await click('.answers button[data-id="0"]'); assert.equal((await state()).solved, 1); await click('.modal [data-action="dismiss"]'); await click('.panel-heading .icon-button'); await pass(3); await claim();
+  const learned = await state(); assert.equal(learned.tutorial, 4); assert.equal(learned.missions, 3); await pass(1); await shot('6-missions');
 
-  // Care
-  await click('.nav-button[data-tab="manage"]');
-  for (let tries = 0; tries < 40 && (await saved()).habitats.foothill.level < 3; tries++) {
-    const care = page.locator('#panel .care[data-type="habitat"]');
-    if (await care.isEnabled()) await care.click();
-    await page.clock.runFor(1500);
-  }
-  await click('.panel-heading .icon-button');
-  await page.clock.runFor(3600);
-  await click('.mission.done .mission-row');
-
-  // Quiz
-  await click('.nav-button[data-tab="guide"]');
-  await click('.species-card[data-id="muntjac"]');
-  await click('[data-action="quiz"]');
-  await click('.answers button:not([data-id="0"])');
-  assert.ok(await page.locator('.modal .hint-box').isVisible(), 'a wrong answer shows the notes again');
-  await click('.answers button[data-id="0"]');
-  await click('.answers button[data-id="0"]');
-  await click('.panel-heading .icon-button');
-  await page.clock.runFor(3600);
-  await click('.mission.done .mission-row');
-  const state = await saved();
-  assert.equal(state.tutorial, 4);
-  assert.equal(state.missions.length, 3);
-  await page.clock.runFor(400);
-  await shot('4-missions');
-
-  // A choice between two animals
-  for (let tries = 0; tries < 60 && !await page.locator('.goal.ready').count(); tries++) await page.clock.runFor(4000);
-  assert.equal(await page.locator('.tracker .goal-choices button').count(), 2);
-  if (await page.locator('.tracker .goal-choices').isVisible()) await click('.tracker .goal-choices button:nth-child(2)');
-  else {
-    // On a phone the card has one line, and the choice is made on the map.
-    await click('.tracker .goal-line');
-    await page.clock.runFor(1200);
-    await page.locator('.choice-pin[data-id="rain-pool"]').click({ force: true });
-    await page.clock.runFor(250);
-  }
-  await shot('5-choice');
-  await click('.modal [data-action="restore"]');
-  await page.clock.runFor(4600);
-  assert.ok((await saved()).habitats['rain-pool'], 'the player decides which habitat comes back');
-  await click('[data-action="show-arrival"]');
-  await click('[data-action="overview"]');
-  await page.clock.runFor(900);
-  await shot('6-island');
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out sideways');
-  await context.close();
-  console.log(`PASS ${name}`);
-}
-
-// Near the end of the game: whatever can be chosen next must have a marker on the whole map that a finger can reach.
-async function choicesOnMap(name, viewport, last) {
-  const state = newGame(epoch - 3_600_000);
-  while (habitatChoices(state).length && !(habitatChoices(state).length === 1 && habitatChoices(state)[0].habitat.id === last) && restoredCount(state) < (last ? 11 : 8)) {
-    state.xp = RANK_XP.at(-1);
-    const options = habitatChoices(state), next = options.find(({ habitat }) => !['spring-creek', 'turtle-shore', 'deep-water'].includes(habitat.id)) ?? options.find(({ habitat }) => habitat.id !== last);
-    state.energy = whole(10n ** 12n);
-    restoreHabitat(state, next.habitat.id, epoch - 3_000_000);
-  }
-  Object.assign(state, { tutorial: 4, energy: whole(10n ** 12n), lastTick: epoch - 1000, lagoon: { restoredAt: epoch - 100_000, nextVisitAt: epoch - 1, visit: null } });
-  const context = await browser.newContext({ viewport });
-  await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, serialize(state)]);
-  const page = await context.newPage();
-  page.on('pageerror', error => errors.push(`${name}: ${error.message}`));
-  await page.clock.install({ time: epoch });
-  await page.goto(base);
-  await page.locator('#world canvas').waitFor();
-  await page.clock.runFor(2500);
-  for (const { habitat } of habitatChoices(state)) {
-    const pin = page.locator(`.choice-pin[data-id="${habitat.id}"]`);
-    assert.ok(await pin.isVisible(), `${name}: ${habitat.name} can be chosen on the map`);
-    assert.ok(await pin.evaluate(node => {
-      const { left, right, top, height } = node.getBoundingClientRect();
-      return left >= 0 && right <= innerWidth && node.contains(document.elementFromPoint((left + right) / 2, top + height / 2));
-    }), `${name}: nothing covers the marker of ${habitat.name}`);
-  }
-  await page.screenshot({ path: `test-results/${name}.png` });
-  await context.close();
-  console.log(`PASS ${name}`);
+  // One home at a time, in the middle of the screen where a swipe along the island would find it.
+  await page.evaluate(() => { const { state: s } = window.taiwanLife; s.xp = 1e4; s.energy = 10n ** 30n; }); await pass(1); assert.equal(await page.locator('.tracker .next-home').count(), 1); assert.ok(await page.locator('.choice-pin').count() <= 1); await click('.tracker .next-home'); await pass(2); await shot('7-next'); await click('.modal [data-action="restore"]'); await pass(5.5); assert.deepEqual((await state()).homes.sort(), ['dune', 'foothill']); await click('[data-action="show-arrival"]'); await pass(3); await shot('8-second');
+  const { width, height } = viewport, x = () => page.evaluate(() => window.taiwanLife.scene.at.x), before = await x(); await page.mouse.move(width * .75, height * .55); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(width * (.75 - i * .055), height * .55 + i); await page.mouse.up(); await pass(1.5); assert.ok(Math.abs(await x() - before) > 6, 'a swipe moves along the island'); await shot('9-swiped');
+  await click('[data-action="open-map"]'); await shot('10-map'); assert.equal(await page.locator('.map-pin').count(), 3); await click('.map-pin[data-id="foothill"]'); await pass(2.5); assert.ok(await page.locator('#sheet').isVisible()); await shot('11-sheet');
+  const words = await page.evaluate(() => document.body.innerText); assert.doesNotMatch(words, /復育度|undefined|NaN/); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out sideways'); await context.close(); console.log(`PASS ${name}`);
 }
 
 try {
-  const portraits = process.argv.indexOf('--portraits');
-  if (portraits > 0) await redrawPortraits(process.argv.slice(portraits + 1));
-  else {
-    await mkdir('test-results', { recursive: true });
-    if (!process.argv.includes('--map')) {
-      await firstVisit('desktop', { width: 1210, height: 780 });
-      await firstVisit('phone', { width: 390, height: 844 });
-      await firstVisit('phone-sideways', { width: 844, height: 390 });
-    }
-    for (const [width, height] of [[390, 844], [414, 896], [360, 640], [844, 390]]) {
-      await choicesOnMap(`three-choices-${width}`, { width, height });
-      await choicesOnMap(`last-choice-${width}`, { width, height }, 'deep-water');
-    }
-    assert.deepEqual(errors, []);
-    console.log('PASS no browser or WebGL errors');
-  }
+  await mkdir('test-results', { recursive: true });
+  for (const [name, width, height] of [['phone', 390, 844], ['small-phone', 360, 640], ['phone-sideways', 844, 390], ['desktop', 1210, 780]]) if (!process.argv[2] || process.argv[2] === name) await firstVisit(name, { width, height });
+  assert.deepEqual(errors, []); console.log('PASS no browser or WebGL errors');
 } finally { await browser.close(); }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#286b7e" />
-    <meta name="description" content="從海面復育棲地，在咱的島嶼觀察臺灣原生動物，收藏牠們的日常。" />
+    <meta name="description" content="撥開雲霧，把臺灣的棲地一處一處找回來，觀察原生動物，收藏牠們的日常。" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -16,14 +16,17 @@
       #loading strong { font-size: 26px; letter-spacing: .06em; }
       #loading p { margin: 0; font-size: 15px; }
       #loading i { width: 132px; height: 6px; overflow: hidden; border-radius: 3px; background: #ffffff80; }
-      #loading i::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #26493f; animation: loading 1.5s ease-in-out infinite alternate; }
+      #loading i { width: 176px; }
+      #loading b { display: block; width: 40%; height: 100%; border-radius: 3px; background: #26493f; animation: loading 1.5s ease-in-out infinite alternate; }
+      #loading.counting b { animation: none; transform: none; transition: width .3s ease; }
+      #loading.gone { opacity: 0; pointer-events: none; transition: opacity .6s ease; }
       @keyframes loading { to { transform: translateX(150%); } }
-      @media (prefers-reduced-motion: reduce) { #loading i::after { width: 100%; animation: none; opacity: .5; } }
+      @media (prefers-reduced-motion: reduce) { #loading b { animation: none; } }
     </style>
   </head>
   <body>
     <div id="app"></div>
-    <div id="loading" role="status"><img src="/icon.svg" alt="" /><strong>咱的島嶼</strong><p>動物正在趕來，請稍等一下</p><i aria-hidden="true"></i></div>
+    <div id="loading" role="status"><img src="/icon.svg" alt="" /><strong>咱的島嶼</strong><p>動物正在趕來，請稍等一下</p><i aria-hidden="true"><b></b></i></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

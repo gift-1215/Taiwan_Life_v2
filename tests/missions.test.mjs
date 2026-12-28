@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HABITATS } from '../src/data.js';
-import { RANK_XP, habitatChoices, newGame, passQuiz, rankOf, restoreHabitat, restoreSave, serialize } from '../src/game.js';
-import { JOURNAL_GOAL, MISSION_SLOTS, TUTORIAL_LENGTH, claimMission, missionCopy, recordEvent, refillMissions, swapMission } from '../src/missions.js';
+import { RANK_XP, newGame, nextHabitat, rankOf, restoreHabitat, restoreSave, serialize } from '../src/game.js';
+import { DAILY_MISSIONS, JOURNAL_GOAL, MISSION_SLOTS, TUTORIAL_LENGTH, claimMission, dailyMissions, missionCopy, recordEvent, refillMissions, swapMission } from '../src/missions.js';
 
 const DAY = 86_400_000;
 function generator(seed) { return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; }
@@ -48,7 +47,7 @@ test('三個任務各不相同，只會要求已經來訪的動物，而且說�
       const keys = state.missions.map(({ type, animal, behavior, area, phase }) => [type, animal, behavior, area, phase].join());
       assert.equal(new Set(keys).size, MISSION_SLOTS);
       for (const mission of state.missions) {
-        if (mission.animal) assert.equal(mission.animal, 'muntjac');
+        if (mission.animal) assert.ok(['muntjac', 'magpie'].includes(mission.animal));
         const { title, tip, go } = missionCopy(state, mission);
         assert.ok(title && tip && go.tab);
         assert.doesNotMatch(title + tip, /undefined|NaN/);
@@ -97,12 +96,14 @@ test('任務、日誌和教學進度會存檔，竄改過的任務會被丟掉',
   assert.deepEqual(restoreSave(raw, 1000).missions, []);
 });
 
-test('完成教學剛好升上 2 級，第二個棲地不會卡在等級', () => {
-  const state = started();
-  state.xp += 10; // the first photo
-  for (let i = 0; i < 3; i++) { state.missions[0].progress = state.missions[0].goal; claimMission(state, state.missions[0].id, 0, generator(4)); }
-  assert.ok(state.xp >= RANK_XP[1]);
-  assert.equal(rankOf(state).rank, habitatChoices(state)[0].requiredRank);
-  assert.equal(HABITATS.length, 11);
-  assert.equal(passQuiz(state, 'muntjac'), null);
+test('一天前六個任務拿滿經驗，之後只剩一點；隔天重新算', () => {
+  const state = trained(), before = state.daily.missions, gain = [], at = DAY * 40;
+  for (let i = 0; i < DAILY_MISSIONS + 2; i++) { const mission = state.missions[0]; mission.progress = mission.goal; const { xp } = claimMission(state, mission.id, at + i * 1000, generator(i + 9)); gain.push(xp / mission.xp); }
+  assert.ok(before >= 0 && gain.slice(0, DAILY_MISSIONS).every(share => share >= 1), gain.join());
+  assert.ok(gain.slice(DAILY_MISSIONS).every(share => share <= .5), gain.join());
+  assert.equal(dailyMissions(state, at + DAY), 0);
+});
+
+test('教學結束時還沒升級，第二個家要再探索一下', () => {
+  const state = trained(); assert.ok(state.xp < RANK_XP[1]); assert.equal(rankOf(state).rank, 1); assert.equal(nextHabitat(state).requiredRank, 2);
 });

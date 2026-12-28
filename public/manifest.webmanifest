@@ -1,7 +1,7 @@
 {
   "name": "咱的島嶼 Taiwan Life",
   "short_name": "咱的島嶼",
-  "description": "從海面復育棲地，觀察臺灣原生動植物。",
+  "description": "撥開雲霧，把臺灣的棲地一處一處找回來，觀察原生動物。",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
