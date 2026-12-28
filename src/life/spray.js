@@ -19,7 +19,10 @@ export class Spray {
   }
   // A breath of mist; `lean` tilts it forward and to the left, as a sperm whale's does.
   puff({ x, y, z }, size = 1, lean = 0, heading = 0) { const fx = Math.sin(heading), fz = Math.cos(heading), lx = Math.cos(heading), lz = -Math.sin(heading); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(this.cloud, flat('#f6fdff', .6)), k = (i + 1) / 9, side = (Math.random() - .5) * .5; this.add(m, (1.3 + k * .7) * (size > 1 ? 1.7 : 1), (o, u) => { const r = (1 - (1 - u) ** 2.4) * k * size * 1.9; o.position.set(x + (fx * .75 + lx * .65) * lean * r + side * r * .4, y + r * (1 - lean * .25), z + (fz * .75 + lz * .65) * lean * r); o.scale.setScalar(size * (.10 + .30 * u) * (.6 + k * .6)); o.material.opacity = .62 * (1 - u) ** 1.3; }); } }
-  hearts(at, n = 3) { void at; void n; }
+  // Earth thrown up where something is planted.
+  soil({ x, y, z }) { for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(this.drop, flat(i % 3 ? '#8a5a3c' : '#6f452c', 1)), a = i * 2.4, v = .5 + (i % 5) * .22, up = 1.7 + (i % 4) * .5; m.scale.setScalar(1 + (i % 3) * .6); this.add(m, .85, (o, u, t) => { o.position.set(x + Math.cos(a) * v * t, y + .1 + up * t - 3.6 * t * t, z + Math.sin(a) * v * t); o.material.opacity = Math.min(1, (1 - u) * 3); }); } }
+  // Petals or leaves drifting down round a crown.
+  petals({ x, y, z }, wide, colors) { for (let i = 0; i < 34; i++) { const m = new THREE.Mesh(this.leaf ??= new THREE.CircleGeometry(.11, 7).scale(1, .62, 1), flat(colors[i % colors.length], 1)), a = i * 2.4, r = wide * Math.sqrt((i + .5) / 34) * 1.25, spin = 1.4 + (i % 5) * .7, late = (i % 6) * .13; m.material.side = THREE.DoubleSide; this.add(m, 3.4 + (i % 4) * .5, (o, u, t) => { const s = Math.max(0, t - late); o.position.set(x + Math.cos(a) * r + Math.sin(s * 1.6 + i) * .35, y - .1 - s * .95, z + Math.sin(a) * r + Math.cos(s * 1.3 + i) * .3); o.rotation.set(s * spin, i + s, s * spin * .7); o.material.opacity = Math.min(1, s * 6, (1 - u) * 4); }); } }
   update(dt) { this.live = this.live.filter(e => { e.t += dt; const u = e.t / e.life; if (u >= 1) { this.end(e); return false; } e.step(e.mesh, u, e.t); return true; }); }
 }
 

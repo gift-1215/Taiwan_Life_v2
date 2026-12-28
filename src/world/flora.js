@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { MUD, groundAt, surfaceAt, BOUNDS, ISLES, PEAKS, POOLS, RIVER, SITES, STEPS, isSandy, landDistance, noise, openGround, polygonDistance, poolDistance, poolsOf, randomFrom, regionOf, riverDistance, siteAt, siteFloor, stepAt, terraces, trailAt } from './geo.js';
 import { REGION_COUNT, world } from './land.js';
+import { keepPlaces } from './birdtrees.js';
 import { Sprout, leafy } from './sprout.js';
 
-const TAU = Math.PI * 2, { sin, cos, max, min, hypot, abs } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = v => min(1, max(0, v));
+const TAU = Math.PI * 2, { sin, cos, max, min, hypot, abs, sqrt } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = v => min(1, max(0, v));
 
 let fineness = 2;
 const S = () => new Sprout(fineness), BARK = '#8d6a4b', PALE = '#b59a78', DARK = '#6d5140';
@@ -21,14 +22,38 @@ const fringe = (s, n, long, wide, colors, { tip, ...where }) => s.scatter(n, (at
 
 // Where the flying foxes hang: bare ends of branches below the crown of a fig, in its own measure.
 export const ROOSTS = [[1.55, 2.30, 1.0], [-1.45, 2.32, 1.05], [.1, 2.16, 1.75], [-2.45, 2.36, .1], [2.45, 2.36, .05]];
+// Bunches of fruit all over the crown just made, larger and fewer from afar.
+const cluster = (s, n, size, colors, each) => { let i = 0; const near = fineness > 1, r = near ? size : size * 1.5; return s.scatter(near ? n : fineness ? Math.round(n * .7) : Math.round(n * .4), (at, d) => { const k = i++, m = near ? each : 1; for (let j = 0; j < m; j++) { const a = j * 2.4 + k, w = m > 1 ? r * 1.05 : 0; s.bead([at.x + d.x * r * .7 + cos(a) * w, at.y + d.y * r * .5 - j * r * .8, at.z + d.z * r * .7 + sin(a) * w], r, colors[(k + j) % colors.length], { detail: [2, 2, 1, 0] }); } }, { from: .03, to: .92, seed: 11 }); };
+// Parts shared by a tree and its younger self.
+const figStem = () => { const s = trunk(S(), [[0, -.2, 0], [.05, .8, 0], [0, 1.7, 0], [0, 2.7, 0]], .46, .28, BARK, { flare: .75 }).limb([[0, 1.2, 0], [.7, 1.95, .12], [1.5, 2.8, .2]], [.22, .17, .11], BARK).limb([[0, 1.2, 0], [-.7, 1.95, -.05], [-1.5, 2.8, -.1]], [.22, .17, .11], BARK);
+    for (const [x, z] of [[.95, .5], [-1.05, .45], [1.6, -.1], [-1.6, .1], [.3, .8], [-.4, -.7]]) s.limb([[x, -.1, z], [x * .98, 1.2, z * .92], [x * .92, 2.7, z * .8]], [.062, .042, .055], PALE, { sides: [8, 6, 5, 3], flare: .5 });
+    for (const [x, y, z] of ROOSTS) s.limb([[x * .25, 2.95, z * .25], [x * .86, y + .12, z * .86], [x * 1.2, y + .03, z * 1.2]], [.08, .055, .032], BARK, { sides: [8, 6, 5, 3] });
+  return s; };
+const FIG_CROWN = [[0, 3.35, 0, 1.70, .98], [1.5, 3.05, .2, 1.25, .78], [-1.5, 3.08, .1, 1.3, .82], [.15, 3.05, 1.1, 1.12, .70], [-.1, 3.1, -1.1, 1.12, .74], [.1, 3.85, 0, 1.15, .72]];
+const cherryStem = () => trunk(S(), [[0, -.2, 0], [.10, .7, 0], [.02, 1.4, .02], [.16, 2.2, 0]], .20, .11, DARK).limb([[.05, 1.1, 0], [-.4, 1.65, .06], [-.95, 2.35, .1]], [.12, .09, .05], DARK).limb([[.06, 1.5, 0], [.5, 1.9, .16], [1.0, 2.35, .3]], [.09, .07, .045], DARK);
+const CHERRY_CROWN = [[.1, 2.95, 0, 1.10, .88], [-.98, 2.62, .1, .84, .66], [1.0, 2.60, .28, .84, .66], [.1, 3.5, -.15, .78, .62], [-.1, 2.75, -.75, .8, .62], [.05, 2.7, .72, .75, .58]];
+const bishopWood = ripe => {
+  const bark = '#8a5744', mark = (t, a) => sin(a * 5 + t * 23) * cos(t * 31 - a * 2) > .35 ? ['#5f3a30', .45] : null, s = trunk(S(), [[0, -.2, 0], [-.04, .9, 0], [.05, 1.9, 0], [0, 3.0, 0]], .34, .20, bark, { flare: .7, mark }).limb([[0, 1.5, 0], [.55, 2.2, .1], [1.25, 3.0, .2]], [.18, .13, .08], bark).limb([[0, 1.7, 0], [-.55, 2.3, -.05], [-1.25, 3.05, -.12]], [.17, .12, .08], bark).limb([[.02, 2.2, 0], [.1, 2.8, -.5], [.15, 3.2, -1.0]], [.12, .09, .06], bark);
+  s.foliage([[0, 3.75, 0, 1.62, 1.12], [1.3, 3.35, .2, 1.18, .84], [-1.32, 3.38, -.1, 1.2, .86], [.1, 3.3, 1.02, 1.1, .78], [-.05, 3.35, -1.08, 1.12, .82], [.05, 4.35, -.05, 1.05, .80]], LEAF.deep, { clumps: 32, swell: .16, seed: 21, flat: .16 });
+  if (ripe) cluster(s, 26, .058, ['#a5713f', '#8a5a33', '#b98450'], 6);
+  return s.limb([[.02, 3.9, 0], [.06, 4.9, .02], [-.05, 5.75, 0]], [.085, .062, .045], '#a8937c', { sides: [12, 8, 6, 4], sway: .6 }).limb([[-.05, 5.70, 0], [-.42, 5.86, .06], [-.80, 6.04, .10]], [.044, .034, .018], '#a8937c', { sides: [10, 7, 5, 3], sway: .6 }).limb([[-.05, 5.72, 0], [.30, 5.84, -.05], [.62, 6.0, -.06]], [.042, .032, .016], '#a8937c', { sides: [10, 7, 5, 3], sway: .6 }).limb([[.05, 4.95, .02], [.34, 5.22, .10], [.52, 5.50, .16]], [.040, .028, .014], '#a8937c', { sides: [10, 7, 5, 3], sway: .6 });
+};
+// Yushan raspberry creeps over the ground: small round leaves, white flowers, orange fruit.
+const raspberry = ripe => {
+  const s = S().puff([0, -.05, 0], [1.42, .15, 1.16], '#5e9a4b', { detail: 3, lump: .12, seed: 3, sway: 0, shade: .3 }); const n = fineness > 1 ? 120 : fineness ? 74 : 40;
+  for (let i = 0; i < n; i++) { const a = i * 2.39996, r = sqrt((i + .5) / n), x = cos(a) * r * 1.42, z = sin(a) * r * 1.16, y = .07 + (1 - r * r) * .10 + (i % 4) * .018, b = a + (i % 5) * 1.3, long = .20 + (i % 3) * .028; s.petal([x - cos(b) * long * .5, y, z - sin(b) * long * .5], V(cos(b), .22, sin(b)), V(0, 1, 0), long * 1.25, long * .62, ['#4f9a4a', '#67b257', '#86c866'][i % 3], { curl: .18, tip: '#a9dc7c', rows: [5, 4, 3, 2], blunt: .7 }); }
+  const spots = fineness > 1 ? 15 : 11; for (let i = 0; i < spots; i++) { const a = i * 2.39996 + .8, r = sqrt((i + .6) / spots) * .92, x = cos(a) * r * 1.4, z = sin(a) * r * 1.14, y = .20 + (1 - r * r) * .10;
+    if (ripe && i % 3) { if (fineness > 1) { for (let k = 0; k < 12; k++) { const b = k * 2.4, h = 1 - (k + .5) / 12 * 1.5, w = sqrt(max(0, 1 - h * h)); s.bead([x + cos(b) * w * .062, y + h * .062, z + sin(b) * w * .062], .036, k % 3 ? '#f0672b' : '#f98a3c', { sway: .3, detail: [1, 1, 0, 0] }); } } else s.bead([x, y, z], .095, '#f0672b', { sway: .3 }); }
+    else { for (let k = 0; k < 5; k++) { const b = k / 5 * TAU + i; s.petal([x, y, z], V(cos(b), .28, sin(b)), V(0, 1, 0), .105, .052, '#ffffff', { curl: .1, rows: [3, 2, 2, 1], blunt: .8 }); } s.bead([x, y + .02, z], .030, '#f6d657', { sway: .3, detail: [2, 1, 0, 0] }); } }
+  return s;
+};
 export const KINDS = {
   camphor: () => trunk(S(), [[0, -.2, 0], [.05, 1.0, 0], [-.02, 2.1, 0], [.05, 3.0, 0]], .30, .16, BARK).limb([[0, 1.5, 0], [.42, 2.05, .06], [.95, 2.8, .14]], [.15, .11, .07], BARK).limb([[0, 1.75, 0], [-.4, 2.2, -.04], [-.95, 2.8, -.1]], [.13, .10, .06], BARK)
     .foliage([[0, 3.7, 0, 1.55, 1.35], [1.2, 3.15, .3, 1.15, .95], [-1.2, 3.2, -.15, 1.2, 1.0], [.2, 3.05, 1.0, 1.05, .85], [-.1, 3.15, -1.05, 1.05, .9], [.15, 4.55, -.1, 1.05, .9]], LEAF.camphor, { clumps: 28, swell: .16, seed: 1 }),
   round: () => trunk(S(), [[0, -.2, 0], [.06, .8, 0], [-.02, 1.6, 0], [0, 2.3, 0]], .20, .11, BARK).limb([[0, 1.2, 0], [.25, 1.6, .15], [.5, 2.1, .3]], [.09, .07, .05], BARK)
     .foliage([[0, 2.85, 0, 1.25, 1.15], [.62, 2.45, .42, .85, .72], [-.55, 2.5, -.3, .85, .75], [.05, 3.45, 0, .85, .75]], LEAF.fresh, { clumps: 22, swell: .16, seed: 2 }),
   // Mountain cherry in bloom, in January before the leaves.
-  cherry: () => trunk(S(), [[0, -.2, 0], [.10, .7, 0], [.02, 1.4, .02], [.16, 2.2, 0]], .20, .11, DARK).limb([[.05, 1.1, 0], [-.4, 1.65, .06], [-.95, 2.35, .1]], [.12, .09, .05], DARK).limb([[.06, 1.5, 0], [.5, 1.9, .16], [1.0, 2.35, .3]], [.09, .07, .045], DARK)
-    .foliage([[.1, 2.95, 0, 1.10, .88], [-.98, 2.62, .1, .84, .66], [1.0, 2.60, .28, .84, .66], [.1, 3.5, -.15, .78, .62], [-.1, 2.75, -.75, .8, .62], [.05, 2.7, .72, .75, .58]], LEAF.cherry, { clumps: 28, swell: .17, seed: 4, bloom: () => ['#ffc4d3', .70] }),
+  cherry: () => cherryStem().foliage(CHERRY_CROWN, LEAF.cherry, { clumps: 28, swell: .17, seed: 4, bloom: () => ['#ffc4d3', .70] }),
   // Flamegold: yellow flowers and rosy capsules stand over green leaves in autumn.
   koelreuteria: () => trunk(S(), [[0, -.2, 0], [-.05, .7, 0], [.04, 1.5, 0], [0, 2.3, 0]], .21, .11, BARK).limb([[0, 1.3, 0], [.4, 1.75, .1], [.85, 2.35, .25]], [.10, .08, .05], BARK).limb([[0, 1.5, 0], [-.35, 1.85, -.02], [-.8, 2.4, -.08]], [.09, .07, .05], BARK)
     .foliage([[0, 2.85, 0, 1.3, 1.08], [.9, 2.55, .28, .88, .74], [-.88, 2.58, -.1, .88, .74], [.05, 3.55, .05, .88, .72], [.1, 2.6, -.8, .82, .7], [-.1, 2.55, .8, .8, .68]], LEAF.gold, { clumps: 26, swell: .16, seed: 5, paint: (p, n, h) => { const rosy = clamp((noise(p.x * 1.1 + 9, p.z * 1.1 + p.y * .7, 5) - .50) * 9), top = clamp((h - .26) * 2.4 + n.y * .3); return [rosy > .5 ? '#de7f62' : '#efc046', top * (rosy > .5 ? rosy * .80 : (1 - rosy) * .62)]; }, bloom: (p, n, h) => { const rosy = noise(p.x * 1.1 + 9, p.z * 1.1 + p.y * .7, 5) > .555, top = clamp((h - .22) * 2.4 + n.y * .3); return [rosy ? '#f3a78c' : '#ffe37a', top * .75]; } }),
@@ -37,10 +62,19 @@ export const KINDS = {
   // Smooth pale bark; white panicles stand up all over the crown in early summer.
   lagerstroemia: () => { const skin = { flare: .4, mark: (t, a) => sin(a * 2 + t * 9) * cos(t * 17 + a) > .45 ? ['#c79f78', .55] : null }, s = trunk(S(), [[0, -.2, 0], [.14, .7, 0], [.08, 1.5, .02], [.3, 2.5, 0]], .19, .10, '#ead1b3', skin); return s.limb([[.1, .8, 0], [-.3, 1.45, .08], [-.75, 2.4, .16]], [.12, .09, .06], '#ead1b3', { mark: skin.mark }).limb([[.12, 1.5, 0], [.5, 1.95, .22], [.9, 2.45, .45]], [.08, .06, .045], '#e2c6a6')
     .foliage([[.3, 3.15, 0, 1.12, .92], [-.8, 2.95, .18, .90, .76], [1.0, 2.82, .45, .80, .64], [.15, 2.85, -.72, .85, .68], [.1, 2.8, .75, .8, .62], [.15, 3.65, .05, .75, .6]], LEAF.fresh, { clumps: 26, swell: .16, seed: 8, bloom: (p, n, h) => ['#fffdf2', clamp((h - .30) * 1.6 + n.y * .12) * .95] }); },
-  fig: () => { const s = trunk(S(), [[0, -.2, 0], [.05, .8, 0], [0, 1.7, 0], [0, 2.7, 0]], .46, .28, BARK, { flare: .75 }).limb([[0, 1.2, 0], [.7, 1.95, .12], [1.5, 2.8, .2]], [.22, .17, .11], BARK).limb([[0, 1.2, 0], [-.7, 1.95, -.05], [-1.5, 2.8, -.1]], [.22, .17, .11], BARK);
-    for (const [x, z] of [[.95, .5], [-1.05, .45], [1.6, -.1], [-1.6, .1], [.3, .8], [-.4, -.7]]) s.limb([[x, -.1, z], [x * .98, 1.2, z * .92], [x * .92, 2.7, z * .8]], [.062, .042, .055], PALE, { sides: [8, 6, 5, 3], flare: .5 });
-    for (const [x, y, z] of ROOSTS) s.limb([[x * .25, 2.95, z * .25], [x * .86, y + .12, z * .86], [x * 1.2, y + .03, z * 1.2]], [.08, .055, .032], BARK, { sides: [8, 6, 5, 3] });
-    s.foliage([[0, 3.35, 0, 1.70, .98], [1.5, 3.05, .2, 1.25, .78], [-1.5, 3.08, .1, 1.3, .82], [.15, 3.05, 1.1, 1.12, .70], [-.1, 3.1, -1.1, 1.12, .74], [.1, 3.85, 0, 1.15, .72]], LEAF.fig, { clumps: 34, swell: .14, seed: 9, flat: .22 }); let i = 0; for (const [x, y, z] of [[1.0, 2.62, 1.15], [-.7, 2.66, 1.3], [.2, 2.52, 1.75], [1.9, 2.66, .95], [-1.8, 2.70, .95], [.6, 2.6, 1.55], [-1.25, 2.68, 1.2]]) spray(s, V(x, y, z), V(0, -.4, 1).normalize(), .085, ['#e2574e', '#f0894f'], 3, i++); return s; },
+  fig: () => { const s = figStem();
+    s.foliage(FIG_CROWN, LEAF.fig, { clumps: 34, swell: .14, seed: 9, flat: .22 }); let i = 0; for (const [x, y, z] of [[1.0, 2.62, 1.15], [-.7, 2.66, 1.3], [.2, 2.52, 1.75], [1.9, 2.66, .95], [-1.8, 2.70, .95], [.6, 2.6, 1.55], [-1.25, 2.68, 1.2]]) spray(s, V(x, y, z), V(0, -.4, 1).normalize(), .085, ['#e2574e', '#f0894f'], 3, i++); return s; },
+  // What the player plants for the birds (see birds.js): a young stem, the tree before it bears, and the tree in flower or fruit.
+  sapling: () => { const s = S().puff([0, -.02, 0], [.62, .13, .56], '#8a5a3c', { detail: 3, lump: .10, seed: 6, sway: 0, shade: .2 }).limb([[0, -.05, 0], [.03, .45, 0], [-.02, .95, .02]], [.045, .034, .018], '#7f8f4a', { sides: [10, 8, 6, 4] }); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = .34 + i * .075; s.petal([cos(a) * .03, y, sin(a) * .03], V(cos(a), .55, sin(a)), V(-cos(a) * .4, 1, -sin(a) * .4), .34 - i * .012, .105, i % 2 ? '#7cc65a' : '#92d46a', { curl: .5, tip: '#c4ea8e', rows: [6, 5, 4, 2] }); } return s; },
+  'cherry-young': () => cherryStem().foliage([[.1, 2.95, 0, 1.02, .84], [-.98, 2.62, .1, .78, .62], [1.0, 2.60, .28, .78, .62], [.1, 3.45, -.15, .72, .58], [-.1, 2.75, -.75, .76, .58], [.05, 2.7, .72, .72, .55]], LEAF.fresh, { clumps: 28, swell: .17, seed: 4 }),
+  'cherry-bird': () => cluster(cherryStem().foliage(CHERRY_CROWN, LEAF.cherry, { clumps: 28, swell: .17, seed: 4, bloom: () => ['#ffc4d3', .70] }), 34, .062, ['#c4122f', '#df3a2c', '#a80f2b'], 2),
+  'fig-young': () => figStem().foliage(FIG_CROWN, LEAF.fig, { clumps: 34, swell: .14, seed: 9, flat: .22 }),
+  'fig-bird': () => cluster(KINDS.fig(), 40, .082, ['#e2574e', '#f08a6a', '#d6455a'], 3),
+  // Bishop wood: a wide dense crown on rough red-brown bark, with one old bare branch standing out on top to look out from.
+  'bischofia-young': () => bishopWood(false),
+  bischofia: () => bishopWood(true),
+  'raspberry-young': () => raspberry(false),
+  raspberry: () => raspberry(true),
   // Alishan prickly ash: a flat airy top and a trunk set with corky thorns.
   zanthoxylum: () => { const s = trunk(S(), [[0, -.2, 0], [.03, .8, 0], [.0, 1.7, 0], [.06, 2.7, 0]], .16, .10, '#9b8d78').limb([[.04, 1.6, 0], [.4, 2.15, .1], [.95, 2.85, .25]], [.085, .065, .045], '#9b8d78').limb([[.04, 1.5, 0], [-.35, 2.05, -.04], [-.9, 2.8, -.1]], [.085, .065, .045], '#9b8d78').limb([[.04, 1.9, 0], [.05, 2.3, -.35], [.1, 2.75, -.72]], [.07, .055, .04], '#9b8d78'); if (fineness) for (let i = 0; i < 16; i++) { const a = i * 2.4, y = .2 + i * .14; s.bead([.02 + cos(a) * .135, y, sin(a) * .135], [.05, .04, .05], '#766856', { sway: .2, detail: [1, 1, 0, 0] }); }
     s.foliage([[.05, 3.18, 0, .95, .52], [.92, 3.02, .25, .74, .40], [-.88, 2.96, -.1, .76, .40], [.1, 2.94, -.70, .68, .38], [.0, 2.96, .68, .68, .38], [.1, 3.42, 0, .62, .36]], LEAF.olive, { clumps: 24, swell: .16, seed: 10, flat: .10 });
@@ -98,13 +132,13 @@ export const KINDS = {
   anthill: () => { const s = S().puff([0, .02, 0], [.70, .30, .68], '#c07a4b', { detail: 3, lump: .07, seed: 5, sway: 0, shade: .16 }).puff([.02, .20, 0], [.50, .42, .48], '#c98455', { detail: 3, lump: .08, seed: 8, sway: 0, shade: .12 }).puff([-.02, .46, .01], [.28, .32, .27], '#d39363', { detail: 2, lump: .08, seed: 2, sway: 0, shade: .10 }); if (fineness) for (let i = 0; i < 30; i++) { const a = i * 2.4, t = (i % 10) / 10, r = .70 - t * .46; s.bead([cos(a) * r, .05 + t * .56, sin(a) * r * .97], [.050 - (i % 3) * .008, .034, .048], i % 3 ? '#dba372' : '#ad6b3d', { sway: 0, detail: [1, 1, 0, 0] }); } for (const [a, y, r] of [[.5, .40, .40], [2.6, .34, .45], [4.4, .52, .29]]) s.bead([cos(a) * r, y, sin(a) * r], [.045, .038, .045], '#3a2318', { sway: 0, shade: 0, detail: [2, 1, 1, 0] }); return s; },
   hive: () => S().puff([0, 0, 0], [.36, .46, .34], '#f0b340', { detail: 3, lump: .04, sway: .1 }).bead([0, -.12, .30], [.10, .09, .06], '#6b3f22', { sway: .1 }),
 };
-const SOLID = { shrub: .62, berry: .66, beetree: .5, rubtree: .42,  camphor: .55, round: .4, cherry: .4, koelreuteria: .4, elaeocarpus: .4, lagerstroemia: .4, fig: .9, oak: .5, cypress: .62, fir: .7, hemlock: .5, treefern: .4, pandanus: .6, mangrove: .8, bamboo: .7, pittosporum: .85, rock: 1.0, boulder: 1.85, marble: 1.5, coralrock: 1.25, log: 1.35, stump: .5, mound: 1.45, anthill: .75 };
+const SOLID = { sapling: .3, 'cherry-young': .4, 'cherry-bird': .4, 'fig-young': .9, 'fig-bird': .9, bischofia: .55, 'bischofia-young': .55, shrub: .62, berry: .66, beetree: .5, rubtree: .42,  camphor: .55, round: .4, cherry: .4, koelreuteria: .4, elaeocarpus: .4, lagerstroemia: .4, fig: .9, oak: .5, cypress: .62, fir: .7, hemlock: .5, treefern: .4, pandanus: .6, mangrove: .8, bamboo: .7, pittosporum: .85, rock: 1.0, boulder: 1.85, marble: 1.5, coralrock: 1.25, log: 1.35, stump: .5, mound: 1.45, anthill: .75 };
 export const solidRadius = kind => SOLID[kind] ?? 0;
 
 // What grows where: `open` between the homes, `home` round the edge of the home, `low` on its floor, and `extra`
 // what each milestone brings.
 const PLANTING = {
-  foothill: { open: ['camphor', 'round', 'round', 'cherry'], home: ['camphor', 'round', 'cherry'], low: ['alpinia', 'flower', 'grass', 'shrub'], extra: ['cherry', 'boulder', 'fig'], rock: 'rock' },
+  foothill: { open: ['camphor', 'round', 'round', 'round'], home: ['camphor', 'round', 'round'], low: ['alpinia', 'flower', 'grass', 'shrub'], extra: ['cherry', 'boulder', 'fig'], rock: 'rock' },
   dune: { open: ['pittosporum', 'round', 'silvergrass'], home: ['pittosporum', 'pandanus', 'silvergrass'], low: ['silvergrass', 'grass', 'grass', 'flower'], extra: ['alpinia', 'silvergrass', 'pandanus'], rock: 'rock' },
   'spoonbill-lagoon': { open: ['round', 'pittosporum', 'silvergrass'], home: ['mangrove', 'mangrove', 'reed'], low: ['reed', 'grass'], extra: ['mangrove', 'reed', 'mangrove'], rock: 'rock' },
   coral: { open: ['fig', 'round', 'camphor'], home: ['fig', 'round', 'pandanus'], low: ['shrub', 'berry', 'fern', 'flower'], extra: ['fig', 'coralrock', 'bamboo'], rock: 'coralrock' },
@@ -194,12 +228,21 @@ export function plan() {
     const kind = kit.open[Math.floor(random() * kit.open.length)]; add(kind, px, openGround(px, pz) - .05, pz, .8 + random() * .55, region, .2 + random() * .75, { open: true });
   }
   random = randomFrom(90_211); for (const fill of later) fill();
-  void ISLES; void POOLS; void RIVER; void free; void terraces;
+  list.places = keepPlaces(list); void ISLES; void POOLS; void RIVER; void free; void terraces;
   return list;
 }
 
 const models = new Map();
 export function plantGeometry(kind, fine = 2) { const key = `${kind}:${fine}`; if (!models.has(key)) { fineness = fine; models.set(key, KINDS[kind]().done(kind)); fineness = 2; } return models.get(key); }
+
+// Shadows shrink and grow with the plants.
+const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = shader => { Object.assign(shader.uniforms, { growth: world.growth }); shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 place; uniform float growth[${REGION_COUNT}];`).replace('#include <begin_vertex>', 'vec3 transformed = position * max(clamp((growth[int(place.x + .5)] - place.y) * 1.6, 0., 1.), .0001);'); };
+// One plant on its own, that can be made larger while it grows. `level(eye, scale)` picks how finely it is drawn.
+export function soloPlant(kind, { x, y, z, turn = 0, region = 0 }) {
+  const place = new THREE.InstancedBufferAttribute(new Float32Array([region, -1, x * .11 + z * .07]), 3), levels = [4, 2, 1, 0].map(fine => { const base = plantGeometry(kind, fine), g = new THREE.BufferGeometry(); g.setIndex(base.index); for (const [name, value] of Object.entries(base.attributes)) g.setAttribute(name, value); g.setAttribute('place', place); g.boundingSphere = base.boundingSphere; g.boundingBox = base.boundingBox; return g; });
+  const mesh = new THREE.InstancedMesh(levels[1], material, 1); mesh.setMatrixAt(0, new THREE.Matrix4()); mesh.computeBoundingSphere(); mesh.position.set(x, y, z); mesh.rotation.y = turn; mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = depth; mesh.name = kind;
+  mesh.level = (eye, scale = 1) => { const d = (mesh.position.distanceTo(eye) - 3) * scale; mesh.geometry = levels[d < 7 ? 0 : d < 24 ? 1 : d < 58 ? 2 : 3]; }; return mesh;
+}
 
 const SLABS = 12;
 export function makeFlora(list = plan()) {
@@ -214,8 +257,6 @@ export function makeFlora(list = plan()) {
     // Its shadow is cast by a simpler twin, which is there only while shadows are drawn.
     const twin = mesh.userData.twin = new THREE.InstancedMesh(levels[4], material, 0); twin.instanceMatrix = mesh.instanceMatrix; twin.boundingSphere = mesh.boundingSphere; twin.castShadow = true; twin.name = `${kind} shadow`; twin.onBeforeShadow = () => { twin.count = items.length; }; twin.onAfterShadow = () => { twin.count = 0; }; shade.add(twin);
   }
-  // Shadows shrink and grow with the plants.
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = shader => { Object.assign(shader.uniforms, { growth: world.growth }); shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 place; uniform float growth[${REGION_COUNT}];`).replace('#include <begin_vertex>', 'vec3 transformed = position * max(clamp((growth[int(place.x + .5)] - place.y) * 1.6, 0., 1.), .0001);'); };
   for (const twin of shade.children) twin.customDepthMaterial = depth;
   group.name = 'flora'; shade.name = 'flora shadows'; all.add(group, shade);
   return { group: all, list, focus(eye, scale = 1) { for (const mesh of group.children) { const d = (mesh.boundingSphere.center.distanceTo(eye) - mesh.boundingSphere.radius * .8) * scale, level = d < 7 ? 0 : d < 22 ? 1 : d < 54 ? 2 : 3; const { levels, twin } = mesh.userData; if (mesh.geometry !== levels[level]) { mesh.geometry = levels[level]; twin.geometry = levels[level < 2 ? 2 : 4]; } } } };

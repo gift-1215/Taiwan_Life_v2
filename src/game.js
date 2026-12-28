@@ -1,8 +1,10 @@
-import { ANIMALS, ACTIVE, BIRD_ARRIVALS, HABITATS, LITTER, getAnimal, getAnimalHabitat, getHabitat, getLitter, isSea } from './data.js';
+import { ANIMALS, ACTIVE, HABITATS, LITTER, getAnimal, getAnimalHabitat, getHabitat, getLitter, isSea } from './data.js';
 import { tidy, whole, UNIT } from './amount.js';
 import { QUIZZES } from './quiz.js';
 import { TERM_GOAL, currentTerm } from './terms.js';
 import { readMissions } from './missions.js';
+import { BIRDS, TREE_BONUS, flockOf, grownTrees, isBird, readTrees, treesOf } from './birds.js';
+export { isBird };
 
 export const SAVE_KEY = 'taiwan-life-save-v2';
 export const OFFLINE_LIMIT_MS = 8 * 60 * 60 * 1000;
@@ -72,6 +74,7 @@ export function newGame(timestamp = Date.now()) {
     habitats: {}, photos: {}, pairs: {}, unreadPhotos: [], printing: null, litter: [], nextLitterAt: 0, lastLitterStyle: null,
     xp: 0, missions: [], missionSerial: 0, quizzes: {}, tutorial: 0, rings: 0, finished: false, journal: { day: '', stamps: 0 },
     daily: { day: '', missions: 0 }, term: { id: '', count: 0, done: false }, termStamps: [], migrated: false, swiped: false,
+    trees: {}, feathers: [], lodgers: [],
     fieldHearts: {}, bottle: null, nextBottleAt: 0, migration: null,
     settings: { sound: false, reducedMotion: false },
   };
@@ -165,7 +168,7 @@ export function habitatRates(habitat, entry, state) {
   const count = BigInt(residentCount(entry.animalLevel));
   const { energy: rich = 100, hearts: lively = 100 } = habitat.trait[2];
   const heartYield = grow(1500n, observationProduction, entry.animalLevel) * scale * BigInt(lively) * bondBonus(entry.animalLevel) / 1_000_000n;
-  const terrain = grow(1000n, habitatProduction, entry.level) * scale * terrainBonus(entry.level) * BigInt(rich) / 1_000_000n;
+  const terrain = grow(1000n, habitatProduction, entry.level) * scale * terrainBonus(entry.level) * BigInt(rich) * (100n + (state ? BigInt(grownTrees(state, habitat.id)) * TREE_BONUS : 0n)) / 100_000_000n;
   // Each further animal adds 40% of the land's own output, plus a little for every level of care.
   const energy = terrain * (100n + (count - 1n) * 40n) * grow(1000n, wildlifeProduction, entry.animalLevel) / 100_000n;
   return { energy, heartYield, wildlifeEnergy: energy - terrain };
@@ -249,14 +252,14 @@ export function plantDiscoveries(state) {
     const entry = state.habitats[area.id];
     if (entry) area.plants.slice(0, terrainStage(entry.level) + 1).forEach(id => discovered.add(id));
   }
+  for (const { bird, arrived } of treesOf(state)) if (arrived) discovered.add(BIRDS[bird].plant);
   return discovered;
 }
 
 export function isAnimalUnlocked(state, animalId) {
-  if (BIRD_ARRIVALS[animalId]) return restoredCount(state) >= BIRD_ARRIVALS[animalId];
+  if (isBird(animalId)) return flockOf(state, animalId) > 0;
   return !!state.habitats[getAnimalHabitat(animalId)?.id];
 }
-export const isBird = id => !!BIRD_ARRIVALS[id];
 
 // One star for the record, a second for good framing, a third when it is also taken at an hour the animal is active.
 export const starsFor = (animalId, framing, phase) => framing !== 'good' ? 1 : ACTIVE[animalId].includes(phase) ? 3 : 2;
@@ -446,7 +449,7 @@ export function restoreSave(raw, timestamp = Date.now()) {
     const homes = { ...saved.habitats }; if (!current && !homes['spoonbill-lagoon'] && validTimestamp(saved.lagoon?.restoredAt)) homes['spoonbill-lagoon'] = { level: 1, animalLevel: 1, restoredAt: saved.lagoon.restoredAt, order: 90 };
     const kept = HABITATS.map(area => ({ id: area.id, entry: homes[area.id] })).filter(({ entry }) => entry && typeof entry === 'object'), ranked = kept.map(({ id, entry }, i) => ({ id, order: Number.isInteger(entry.order) && entry.order >= 0 ? entry.order : 50 + i })).sort((a, b) => a.order - b.order).map(({ id }) => id);
     for (const { id, entry } of kept) state.habitats[id] = { level: readHabitatLevel(entry.level), animalLevel: clampLevel(entry.animalLevel, MAX_ANIMAL_LEVEL), restoredAt: validTimestamp(entry.restoredAt) ? Math.min(timestamp, entry.restoredAt) : timestamp, order: ranked.indexOf(id) };
-    const reached = restoredCount(state);
+    const reached = restoredCount(state); readTrees(state, saved, timestamp);
     if (current) {
       state.energy = parseAmount(saved.energy); state.hearts = parseAmount(saved.hearts); state.energyFraction = parseAmount(saved.energyFraction) % UNIT; state.xp = count(saved.xp); state.rings = count(saved.rings, 9_999); state.finished = saved.finished === true;
       state.daily = { day: typeof saved.daily?.day === 'string' ? saved.daily.day.slice(0, 10) : '', missions: count(saved.daily?.missions, 999) }; if (typeof saved.term?.id === 'string') state.term = { id: saved.term.id.slice(0, 8), count: count(saved.term.count, TERM_GOAL), done: saved.term.done === true };

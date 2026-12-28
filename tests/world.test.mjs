@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { MathUtils, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
 import { clearTilt, lens } from '../src/camera.js';
 import { BOUNDS, SEA, SITES, getTrails, groundAt, landDistance, mapPoint, rawGround, siteDistance, surfaceAt } from '../src/world/geo.js';
-import { KINDS, floraMaterial, plan, plantGeometry } from '../src/world/flora.js';
+import { KINDS, floraMaterial, plan, plantGeometry, solidRadius } from '../src/world/flora.js';
+import { BIRDS } from '../src/birds.js';
 import { PAPER, onPaper, pinOf, spread } from '../src/map.js';
 
 const lands = Object.values(SITES).filter(({ sea }) => !sea);
@@ -44,4 +45,11 @@ test('拖動和縮放時，樹不會變高變矮或消失', () => {
   const shader = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader }; floraMaterial.onBeforeCompile(shader); assert.deepEqual(Object.keys(shader.uniforms).sort(), ['growth', 'lens', 'sway']); assert.ok(!/\blens\b|cameraPosition/.test(shader.vertexShader));
   // 換成比較簡單的模型時，高度和寬度都一樣。
   for (const kind of Object.keys(KINDS)) { const [near, ...rest] = [4, 2, 1, 0].map(fine => plantGeometry(kind, fine).boundingBox), size = b => [b.max.y, Math.max(b.max.x - b.min.x, b.max.z - b.min.z)]; for (const other of rest) size(other).forEach((v, i) => assert.ok(Math.abs(v / size(near)[i] - 1) < (size(near)[0] < 1.6 ? .16 : .08), `${kind} ${i ? '寬' : '高'} ${size(near)[i].toFixed(2)} → ${v.toFixed(2)}`)); }
+});
+
+test('每種鳥的樹在合適的家裡都留了位置，不擋路、不碰到別的樹，也不在水裡', () => {
+  const list = plan(); for (const [bird, { homes }] of Object.entries(BIRDS)) for (const home of homes) {
+    const spot = list.places.get(`${home}:${bird}`), label = `${home} ${bird}`, site = SITES[home]; assert.ok(spot, label); assert.ok(siteDistance(site, spot.x, spot.z) > 1, label); assert.ok(landDistance(spot.x, spot.z) > 1, label); assert.ok(Math.abs(groundAt(spot.x, spot.z) - site.floor) < .5, label);
+    const near = Math.min(...list.filter(p => solidRadius(p.kind) > 0 && !['shrub', 'berry'].includes(p.kind)).map(p => Math.hypot(p.x - spot.x, p.z - spot.z) - solidRadius(p.kind) * p.size)); assert.ok(near > .9, `${label} ${near.toFixed(1)}`); for (const [other, o] of list.places) if (o !== spot) assert.ok(Math.hypot(o.x - spot.x, o.z - spot.z) > 3.5, `${label} and ${other}`);
+  }
 });

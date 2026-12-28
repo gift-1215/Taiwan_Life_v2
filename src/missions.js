@@ -1,5 +1,6 @@
-import { ACTIVE, ANIMALS, HABITATS, getAnimal, getAnimalHabitat, getHabitat } from './data.js';
+import { ACTIVE, ANIMALS, HABITATS, getAnimal, getAnimalHabitat, getHabitat, getPlant } from './data.js';
 import { whole } from './amount.js';
+import { BIRDS, flockOf, isTreeHere, treeOffers } from './birds.js';
 import { MAX_HABITAT_LEVEL, dayKey, familiarity, gainXp, isAnimalUnlocked, isBird, rates, residentCount } from './game.js';
 
 export const MISSION_SLOTS = 3;
@@ -47,6 +48,7 @@ export function missionCopy(state, mission) {
   if (type === 'framing') return { icon: 'camera', title: `拍 ${goal} 張構圖剛好的照片`, tip: '用雙指或加減鈕調整遠近，取景框變綠時按快門。', go: { tab: 'photo' } };
   if (type === 'hearts') return { icon: 'heart', title: `親手收 ${goal} 顆愛心`, tip: '動物頭上冒出愛心時點一下。親手收比自動收多一倍以上。', go: { tab: 'home' } };
   if (type === 'litter') return { icon: 'bag', title: `清理 ${goal} 件垃圾`, tip: '垃圾會不時出現在棲地裡，點一下就能清掉。', go: { tab: 'home' } };
+  if (type === 'tree') return { icon: 'leaf', title: `在${getHabitat(area).name}種一棵${getPlant(BIRDS[animal].plant).name}`, tip: flockOf(state, animal) ? `樹長大以後，會多一隻${name}飛來。` : `樹長大以後，${name}就會飛來。`, go: { tab: 'manage', area } };
   if (type === 'upgrade') return { icon: 'mountain', title: `把${getHabitat(area).name}養到 Lv.${level}`, tip: '用生命力照顧棲地，長出更多植物，生命力也會變多。', go: { tab: 'manage', area } };
   return { icon: 'book', title: `答對一題${name}的觀察筆記`, tip: `打開圖鑑裡的${name}，讀完筆記再回答。`, go: { tab: 'guide', animal } };
 }
@@ -72,6 +74,7 @@ function candidates(state) {
   offer(state.litter.length ? 3 : 1, { type: 'litter', goal: 2, xp: 12 });
   for (const { id } of HABITATS) {
     const entry = state.habitats[id];
+    for (const { bird, tree } of treeOffers(state, id)) if (!tree) offer(3, { type: 'tree', area: id, animal: bird, goal: 1, xp: 12 });
     if (entry && entry.level + 2 <= MAX_HABITAT_LEVEL) offer(3 / Object.keys(state.habitats).length, { type: 'upgrade', area: id, level: entry.level + 2, goal: entry.level + 2, xp: 12 });
   }
   return pool;
@@ -120,6 +123,8 @@ export function recordEvent(state, event) {
       if (mission.type === 'framing' && event.framed) next++;
     } else if (event.type === 'upgrade') {
       if (mission.type === 'upgrade' && mission.area === event.area) next = Math.min(mission.goal, event.level);
+    } else if (event.type === 'tree') {
+      if (mission.type === 'tree' && mission.area === event.area && mission.animal === event.animal) next = 1;
     } else if (event.type === 'quiz') {
       if (mission.type === 'quiz' && mission.animal === event.animal) next = 1;
     } else if (event.type === mission.type) next += event.count ?? 1;
@@ -176,7 +181,7 @@ export function readMissions(state, saved) {
   state.missionSerial = Number.isSafeInteger(saved.missionSerial) && saved.missionSerial >= 0 ? saved.missionSerial : 0;
   const { day, stamps } = saved.journal ?? {};
   if (typeof day === 'string' && Number.isInteger(stamps) && stamps >= 0 && stamps < JOURNAL_GOAL) state.journal = { day: day.slice(0, 10), stamps };
-  const types = new Set(['behavior', 'phase', 'framing', 'hearts', 'litter', 'upgrade', 'quiz', 'pair', 'stars']);
+  const types = new Set(['behavior', 'phase', 'framing', 'hearts', 'litter', 'upgrade', 'quiz', 'pair', 'stars', 'tree']);
   for (const item of Array.isArray(saved.missions) ? saved.missions.slice(0, MISSION_SLOTS) : []) {
     if (!types.has(item?.type) || typeof item.id !== 'string' || !/^m\d+$/.test(item.id)) continue;
     const { type, animal, behavior, phase, area, level, goal, xp, progress } = item;
@@ -185,6 +190,7 @@ export function readMissions(state, saved) {
     if (type === 'behavior' && behavior && !getAnimal(animal).behaviors.some(({ key }) => key === behavior)) continue;
     if (type === 'phase' && !phases[phase]) continue;
     if (type === 'upgrade' && !state.habitats[area]) continue;
+    if (type === 'tree' && (!BIRDS[animal]?.homes.includes(area) || !state.habitats[area] || progress < goal && isTreeHere(state, area, animal))) continue;
     state.missions.push(JSON.parse(JSON.stringify({ id: item.id, type, animal, behavior, phase, area, level: type === 'upgrade' ? goal : undefined, goal, xp, progress: Math.min(goal, progress), tutorial: item.tutorial === true || undefined })));
   }
 }

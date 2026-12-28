@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BIRDS } from '../src/birds.js';
 import { ANIMALS, HABITATS, PLANTS, getAnimal } from '../src/data.js';
 import { HOME_RANK, HOME_XP, RANK_XP, SECONDS } from '../src/game.js';
 import { QUIZZES } from '../src/quiz.js';
@@ -13,7 +14,7 @@ test('每種動物五題筆記，標示的句子就在牠的介紹或行為裡',
 });
 
 test('棲地、住在裡面的動物、植物和地圖上的位置都對得起來', () => {
-  assert.deepEqual(HABITATS.map(({ id }) => id), SITE_ORDER); const used = new Set(HABITATS.flatMap(({ plants }) => plants)); assert.deepEqual([...used].sort(), PLANTS.map(({ id }) => id).sort());
+  assert.deepEqual(HABITATS.map(({ id }) => id), SITE_ORDER); const used = new Set([...HABITATS.flatMap(({ plants }) => plants), ...Object.values(BIRDS).map(({ plant }) => plant)]); assert.deepEqual([...used].sort(), PLANTS.map(({ id }) => id).sort());
   for (const { id, animal, region, trait, landmarks } of HABITATS) { assert.equal(RESIDENTS[id] ?? animal, animal); assert.ok(getAnimal(animal) && region && trait.length === 3 && landmarks.length === 3, id); }
   for (const id of ['boar', 'sika', 'macaque', 'serow', 'sambar', 'marten', 'squirrel', 'dolphin', 'bat']) assert.ok(HABITATS.some(({ animal }) => animal === id), id);
 });

@@ -34,7 +34,7 @@ test('飛行時頭永遠朝著前進的方向，轉彎不急', () => {
 });
 
 test('全島跑四分鐘：沒有動物倒退、橫移、瞬移或離開地面，鳥會飛也會下地，動物會去鄰居家', () => {
-  world.alive.value.fill(1); world.growth.value.fill(13); const crowd = new Crowd(plan()); crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 3])));
+  world.alive.value.fill(1); world.growth.value.fill(13); const crowd = new Crowd(plan()); crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 3])), { magpie: 5, barbet: 3, eagle: 2, pheasant: 3 });
   const dt = 1 / 20, last = new Map(), bad = {}, seen = {}, ground = new Set(), air = new Set(); let guests = 0, frames = 0; const fault = (c, what) => { const key = `${c.id} ${what}`; bad[key] = (bad[key] ?? 0) + 1; };
   for (let f = 0; f < 4 * 60 / dt; f++) {
     crowd.time = ['day', 'dusk', 'night', 'dawn'][Math.floor(f * dt / 60) % 4]; const s = SITES[SITE_ORDER[Math.floor(f * dt / 13) % SITE_ORDER.length]]; crowd.focus.set(s.x, s.floor, s.z); if (f % 600 === 300) crowd.sendVisitor?.(); crowd.update(dt); frames++;
@@ -50,7 +50,7 @@ test('全島跑四分鐘：沒有動物倒退、橫移、瞬移或離開地面�
 });
 
 test('牠們不會疊在一起，不會穿過灌木和岩石，不會走進水裡，也不會原地踏步或被推著滑', () => {
-  world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), solid = list.filter(p => solidRadius(p.kind) > 0), crowd = new Crowd(list); crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 5])));
+  world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), solid = list.filter(p => solidRadius(p.kind) > 0), crowd = new Crowd(list); crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 5])), { magpie: 5, barbet: 3, eagle: 2, pheasant: 3 });
   const dt = 1 / 20, all = {}, together = {}, inside = {}, swims = {}, treads = {}, slides = {}, trace = new Map(), WALKS = new Set(['walk', 'bound', 'hop', 'trot', 'gallop', 'scuttle', 'crutch']), add = (o, id) => { o[id] = (o[id] ?? 0) + 1; }, wades = new Set(['frog', 'salmon', 'spoonbill', 'turtle', 'mudskipper', 'fiddlercrab']);
   for (let f = 0; f < 3.5 * 60 / dt; f++) {
     crowd.time = ['day', 'dusk', 'night', 'dawn'][Math.floor(f * dt / 52) % 4]; const s = SITES[SITE_ORDER[Math.floor(f * dt / 13) % SITE_ORDER.length]]; crowd.focus.set(s.x, s.floor, s.z); crowd.update(dt);
@@ -72,4 +72,13 @@ test('牠們不會疊在一起，不會穿過灌木和岩石，不會走進水�
   }
   for (const [what, counts, most] of [['原地踏步', treads, .05], ['滑行', slides, .03]]) for (const [id, n] of Object.entries(counts)) assert.ok(n / all[`${id}*`] < most, `${id} ${what} ${(n / all[`${id}*`] * 100).toFixed(1)}%`);
   for (const [what, counts, most] of [['疊在別隻身上', together, .06], ['站在灌木或岩石裡', inside, .02], ['走進水裡', swims, .01]]) for (const [id, n] of Object.entries(counts)) assert.ok(n / all[id] < most, `${id} ${what} ${(n / all[id] * 100).toFixed(1)}%`);
+});
+
+test('新來的鳥從島外一隻接一隻飛進來，停到為牠種的樹上', () => {
+  world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), crowd = new Crowd(list), dt = 1 / 20; crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 1]))); assert.ok(crowd.all.every(c => !['magpie', 'barbet', 'eagle', 'pheasant'].includes(c.id)), 'no bird before a tree');
+  for (const [key, spot] of list.places) {
+    const [home, bird] = key.split(':'), kind = { magpie: 'cherry-bird', barbet: 'fig-bird', eagle: 'bischofia', pheasant: 'raspberry' }[bird]; crowd.perch({ ...spot, kind, size: 1.1, home, bird }); const had = crowd.birds[bird] ?? 0, first = crowd.arrive(bird, had + 2, spot, 40), came = crowd.all.filter(c => c.id === bird).slice(-2); assert.equal(came.length, 2); assert.equal(first, came[0]);
+    for (const c of came) { assert.ok(Math.hypot(c.at.x - spot.x, c.at.z - spot.z) > 36, 'starts well off'); assert.ok(c.airborne); } let down = null, was = first.at.clone(); for (let t = 0; t < 30 && !down; t += dt) { crowd.update(dt); assert.ok(first.at.distanceTo(was) / dt < 12, `${key} jumps`); was.copy(first.at); if (!first.airborne) down = t; }
+    assert.ok(down, `${key} never comes down`); assert.ok(Math.hypot(first.at.x - spot.x, first.at.z - spot.z) < (bird === 'pheasant' ? 6 : .5), `${key} comes down ${Math.hypot(first.at.x - spot.x, first.at.z - spot.z).toFixed(1)} away`);
+  }
 });

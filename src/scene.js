@@ -9,7 +9,9 @@ import { makeClouds, mist } from './world/clouds.js';
 import { SEA, SITES, SITE_ORDER, groundAt, landDistance, polygonDistance, randomFrom, surfaceAt, terraces } from './world/geo.js';
 import { makeLitter } from './world/litter.js';
 import { messageBottle, purplePassage } from './world/visitors.js';
-import { BIRDS, Crowd } from './life/crowd.js';
+import { Crowd } from './life/crowd.js';
+import { BIRD_IDS, featherNow, flocks, growthAt } from './birds.js';
+import { BirdTrees } from './world/birdtrees.js';
 import { Canopy, blocked, eyeTowards, plantsAround, shapeOf } from './life/seen.js';
 import { surface } from './critters/library.js';
 import { bodyOf, createAnimal, heightOf, lengthOf, painted } from './critters/index.js';
@@ -36,7 +38,7 @@ export class IslandScene {
     await step(.60, () => { scene.flora = makeFlora(scene.plants); scene.canopy = new Canopy(scene.plants); scene.world.add(scene.flora.group); const peaks = new THREE.Mesh(makePeaks(), peakMaterial()); peaks.receiveShadow = true; peaks.name = 'peaks'; scene.peaks = peaks; scene.world.add(peaks); });
     await step(.82, () => { scene.sea = makeSea(); surface.value = SEA; scene.fresh = makeFresh(); scene.sky = makeSky(); scene.world.add(scene.sea, scene.fresh, scene.sky); });
     await step(.90, () => { scene.clouds = makeClouds(); scene.world.add(scene.clouds.group); });
-    await step(.96, () => { scene.crowd = new Crowd(scene.plants); scene.world.add(scene.crowd.group); scene.sync({ immediate: true }); for (const { id } of BIRDS) bodyOf(id); });
+    await step(.96, () => { scene.crowd = new Crowd(scene.plants); scene.grown = new BirdTrees(scene, scene.plants); scene.world.add(scene.crowd.group, scene.grown.group); scene.sync({ immediate: true }); for (const id of BIRD_IDS) bodyOf(id); });
     await painted(); progress(1); scene.start(); return scene;
   }
   constructor(container, state, callbacks) {
@@ -73,7 +75,7 @@ export class IslandScene {
     const homes = {};
     for (const { id } of HABITATS) { const entry = this.state.habitats[id]; if (!entry) continue; const i = SITES[id].region; homes[id] = residentCount(entry.animalLevel); this.alive[i] = 1; if (immediate || this.calm && raised !== id) { world.alive.value[i] = 1; world.growth.value[i] = growthOf(entry.level); } }
     if (raised && !this.calm) { this.rising = { id: raised, t: 0 }; }
-    if (this.crowd) { if (raised && !this.calm) { this.later = homes; } else this.crowd.sync(homes); this.crowd.time = this.time; }
+    if (this.crowd) { if (raised && !this.calm) { this.later = homes; } else this.crowd.sync(homes, flocks(this.state)); this.crowd.time = this.time; this.syncTrees(immediate); }
     this.syncLitter(immediate); this.syncBottle(immediate); this.showNext(); if (immediate && this.nextId) { mist.thin.value[SITES[this.nextId].region] = 1; mist.next.value.z = 1; }
   }
   // The next home's animal waits as a shape in thin mist.
@@ -92,6 +94,12 @@ export class IslandScene {
   }
   clearLitterEffect(id) { const entry = this.debris.get(id); if (!entry) return null; const point = this.project(entry.model.position.clone().add(up(.5))); entry.going = true; entry.t = 0; this.crowd.spray.puff({ x: entry.model.position.x, y: entry.model.position.y + .2, z: entry.model.position.z }, .5); return point; }
   focusLitter(id) { const entry = this.debris.get(id); if (entry) this.travel(entry.model.position.x, entry.model.position.z, 1.7); }
+  // ------------------------------------------------------------ trees for the birds
+  syncTrees(immediate = false) { this.grown?.sync(this.state, featherNow(this.state), Date.now(), immediate); }
+  focusTree(key, zoom = 1.25) { const spot = this.grown?.places.get(key); if (spot) this.travel(spot.x, spot.z - 1.2, zoom); }
+  focusFeather() { const { feather } = this.grown ?? {}; if (feather) this.travel(feather.spot.x, feather.spot.z, 1.7); }
+  // The birds that a grown tree has drawn come in over the sea.
+  welcome({ bird, key, count }) { const spot = this.grown.places.get(key), view = this.width / this.height * this.distance * Math.tan(this.fov / 2), far = clamp(view + Math.abs(this.at.x - spot.x) + 9, 26, 62), first = this.crowd.arrive(bird, count, spot, far); if (first) this.arrival = { key: first.key, until: this.clock + 20 }; }
   syncBottle() { if (!this.crowd) return; if (this.state.bottle && !this.bottle) { this.bottle = messageBottle(); const { x, z } = SITES.dune; this.bottle.position.set(x + 12, SEA, z + 17); this.world.add(this.bottle); } if (!this.state.bottle && this.bottle) { this.world.remove(this.bottle); this.bottle = null; } }
   focusBottle() { if (this.bottle) this.travel(this.bottle.position.x, this.bottle.position.z - 3, 1.3); }
   passage(now) {
@@ -222,14 +230,14 @@ export class IslandScene {
     if (this.shade) { this.shade.made.puppet.update(dt, { act: this.shade.act, T: 6, speed: 0, turn: 0, arch: this.shade.act === 'swim' ? .9 : 0, effort: .5, phase: this.clock * .35 }); }
     for (const [id, entry] of this.debris) { entry.t += dt; for (const { mesh, phase, offsetX } of entry.model.userData.stink ?? []) { const u = (entry.t * .45 + phase) % 1; mesh.position.y = .2 + u * .55; mesh.position.x = offsetX + Math.sin(entry.t * 2 + phase) * .05; mesh.material.opacity = .45 * Math.sin(u * Math.PI); } if (entry.going) { entry.model.scale.setScalar(1.9 * Math.max(0, 1 - entry.t * 3)); if (entry.t > .35) { this.world.remove(entry.model); this.debris.delete(id); } } }
     if (this.bottle) { this.bottle.position.y = SEA + .28 + Math.sin(this.clock * 1.6) * .10; this.bottle.rotation.set(Math.sin(this.clock) * .16, this.clock * .2, 1.0 + Math.sin(this.clock * 1.2) * .14); }
-    this.passage(now); this.report(now);
+    this.grown.update(this.state, now, dt, this.clock); this.passage(now); this.report(now);
   }
   // Colours spread, clouds roll away and plants come up, each in its own time.
   grow(dt) {
     const { alive, growth } = world, rise = this.calm ? 9 : 1 / RISE_SECONDS;
     for (const { id } of HABITATS) { const entry = this.state.habitats[id], i = SITES[id].region; if (!entry) { alive.value[i] = growth.value[i] = 0; continue; } alive.value[i] = Math.min(1, alive.value[i] + dt * rise); const want = alive.value[i] < .30 ? 0 : growthOf(entry.level); growth.value[i] = Math.min(want, growth.value[i] + dt * (this.calm ? 9 : .55)); }
     const next = this.nextId ? SITES[this.nextId].region : -1; mist.thin.value.forEach((v, i) => { mist.thin.value[i] = lerp(v, i === next ? 1 : 0, toward(dt, 1.4)); }); mist.next.value.z = lerp(mist.next.value.z, this.shade ? 1 : 0, toward(dt, 1.1));
-    if (this.rising) { this.rising.t += dt; if (this.rising.t > RISE_SECONDS * .62 && this.later) { this.crowd.sync(this.later); this.later = null; } if (this.rising.t > RISE_SECONDS) this.rising = null; }
+    if (this.rising) { this.rising.t += dt; if (this.rising.t > RISE_SECONDS * .62 && this.later) { this.crowd.sync(this.later, flocks(this.state)); this.later = null; } if (this.rising.t > RISE_SECONDS) this.rising = null; }
   }
   move(dt) {
     const c = this.following && this.crowd.byKey(this.following); if (this.following && !c) this.follow(null); this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(this.wantZoom), toward(dt, 5)));
@@ -280,15 +288,17 @@ export class IslandScene {
 
   // Tells the page where its markers go.
   report(now) {
-    const { callbacks, state } = this; if (this.frame % 2) return;
+    const { callbacks, state } = this;
     const head = c => tmp.set(c.at.x, c.at.y + c.lift + c.height + .35, c.at.z);
     if (this.mode === 'home') {
       callbacks.onHeartPositions?.(Object.entries(state.fieldHearts).flatMap(([key, heart]) => { if (now < heart.opensAt || now >= heart.opensAt + FIELD_HEART_MS) return []; const c = this.crowd.byKey(key); return c ? [{ id: key, point: c.near ? this.project(head(c)) : null }] : []; }));
       callbacks.onLitterPositions?.([...this.debris.values()].filter(e => !e.going).map(e => ({ id: e.id, style: e.style, point: this.project(tmp.copy(e.model.position).add(up(.9))) }))); callbacks.onBottlePosition?.(this.bottle ? this.project(tmp.copy(this.bottle.position).add(up(1.4))) : null);
       callbacks.onChoicePositions?.(this.choices.map(id => { const s = SITES[id]; return { id, point: this.shade && id === this.nextId ? this.project(tmp.set(this.shade.group.position.x, this.shade.top, this.shade.group.position.z)) : this.project(tmp.set(s.x, s.floor + 4, s.z)) }; }));
+      const { feather, trees } = this.grown; callbacks.onFeatherPosition?.(feather ? this.project(tmp.set(feather.spot.x, feather.spot.y + feather.high + .2, feather.spot.z)) : null);
+      callbacks.onTreePositions?.([...trees.values()].filter(({ key }) => state.trees[key] && !state.trees[key].arrived).map(entry => ({ id: entry.key, share: growthAt(state.trees[entry.key], now), point: this.project(tmp.set(entry.item.x, this.grown.top(entry) + .3, entry.item.z)) })));
       const a = this.arrival && this.clock < this.arrival.until ? this.crowd.byKey(this.arrival.key) : null; callbacks.onArrivalPosition?.(this.arrival?.key, a ? this.project(head(a)) : null);
       const down = (this.at.y - .8 - Math.max(SEA, groundAt(this.at.x, this.at.z))) / Math.tan(this.tiltNow); callbacks.onView?.({ x: this.at.x - Math.sin(this.yaw) * down, z: this.at.z - Math.cos(this.yaw) * down });
-    } else { const subject = this.framedWildlife(); callbacks.onFramedWildlife?.(subject, subject ? this.framing(subject) : null); }
+    } else if (this.frame % 2 === 0) { const subject = this.framedWildlife(); callbacks.onFramedWildlife?.(subject, subject ? this.framing(subject) : null); }
   }
 
   // ------------------------------------------------------------ the camera

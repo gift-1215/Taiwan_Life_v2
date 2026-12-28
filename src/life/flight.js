@@ -68,6 +68,8 @@ export class IslandBird extends Flyer {
     super(id, index, options); this.crowd = crowd; this.life = LIVES[id]; this.free = true; this.home = null; this.key = `${id}:${index}`;
     const spot = crowd.landing(this, { ground: this.random() < this.life.ground }) ?? { x: 0, y: 8, z: 0 }; this.at.set(spot.x, spot.y, spot.z); this.spot = spot; this.heading = this.random() * TAU; this.todo = 2 + Math.floor(this.random() * 3); this.stay(true);
   }
+  // On its way from somewhere off the island.
+  comeIn(from, to) { this.at.set(from.x, from.y, from.z); this.heading = Math.atan2(to.x - from.x, to.z - from.z); this.airborne = true; this.speed = this.traits.fly; this.behaviorKey = this.id === 'eagle' ? 'soar' : 'fly'; this.wish = { barbet: 'fruit', pheasant: 'peck' }[this.id] ?? null; this.spot = to; this.mode = 'fly'; this.flight = null; this.going = { to: { ...to }, more: { clear: 6, start: .95 }, chord: this.heading }; this.settle(0, true); }
   // Another of the flock close by on the ground: now and then the two turn to each other and argue.
   quarrel() {
     if (this.id !== 'magpie' || !this.spot.ground || this.wish !== 'squabble' && this.random() > .4) return false;

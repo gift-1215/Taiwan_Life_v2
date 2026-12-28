@@ -4,6 +4,8 @@ import { ANIMALS, HABITATS, PLANTS, getAnimal, getAnimalHabitat, getHabitat, get
 import { formatAmount, formatRate, percentOf } from './amount.js';
 import { ANIMAL_MILESTONES, FAMILIARITY_BONUS, FAMILIARITY_STEPS, GROWTH_LEVELS, HABITAT_MILESTONES, OFFLINE_PERCENT, RING_BONUS, SAVE_KEY, advance, advanceFieldHearts, answerQuestion, clearLitter, collectFieldHeart, collectionMultiplier, familiarity, firstRestored, growRing, inviteMigration, isAnimalUnlocked, isBird, islandTime, migrationReward, newGame, nextHabitat, nextQuestion, plantDiscoveries, rankOf, rates, residentCount, restoreHabitat, restoreSave, restoredCount, ringOffer, schedulePhoto, serialize, termSurvey, terrainStage, upgrade, upgradeQuote } from './game.js';
 import { DAILY_MISSIONS, JOURNAL_GOAL, TUTORIAL_LENGTH, claimMission, dailyMissions, missionCopy, missionReward, recordEvent, refillMissions, swapMission } from './missions.js';
+import { BIRDS, BIRD_IDS, TREE_BONUS, WAIT_MS, featherNow, flockOf, growthAt, plantTree, ripeTrees, takeFeather, treeOffers, treeQuote, treesOf, welcome } from './birds.js';
+import { featherSvg } from './feather.js';
 import { QUIZZES } from './quiz.js';
 import { termName } from './terms.js';
 import { icon, sticker } from './icons.js';
@@ -24,7 +26,7 @@ let tab = 'home', guideMode = 'animal', scene = null, sheet = null, quiz = null,
 let focusBeforeModal = null, activeModal = '', pendingImport = null, saving = true, upgradeHold = null, ignoredUpgradeClickUntil = 0;
 const timeModes = { day: ['sun', '白天'], dusk: ['sunset', '黃昏'], night: ['moon', '夜裡'], dawn: ['sunset', '清晨'] };
 const nav = [['missions', 'flag', '任務'], ['manage', 'mountain', '棲地'], ['photo', 'camera', '相機'], ['album', 'images', '相簿'], ['guide', 'book', '圖鑑']];
-const heartPins = new Map(), litterPins = new Map(), choicePins = new Map();
+const heartPins = new Map(), litterPins = new Map(), choicePins = new Map(), treePins = new Map();
 const portraits = import.meta.glob('./portraits/*.webp', { eager: true, import: 'default', query: '?url' });
 const dateString = value => new Intl.DateTimeFormat('zh-TW', { month: 'long', day: 'numeric' }).format(value);
 const portrait = (kind, id, className = '') => { const asset = portraits[`./portraits/${id}.webp`]; return `<span class="portrait ${className}" aria-hidden="true">${asset ? `<img src="${asset}" alt="" loading="lazy" decoding="async">` : icon(kind === 'plant' ? 'leaf' : 'paw')}</span>`; };
@@ -32,6 +34,7 @@ const portrait = (kind, id, className = '') => { const asset = portraits[`./port
 app.innerHTML = `
   <main id="world" aria-label="臺灣島與周圍海面">
     <button id="bottle-pin" class="litter-pin bottle-pin" data-action="read-bottle" aria-label="打開瓶中信" hidden>${sticker('letter')}<span>打開瓶中信</span></button>
+    <button id="feather-pin" class="litter-pin feather-pin" data-action="take-feather" aria-label="撿起羽毛" hidden>${sticker('feather')}<span>撿起羽毛</span></button>
     <div id="arrival-pin" class="arrival-pin" aria-hidden="true" hidden>${sticker('sparkle')}<span></span></div>
   </main>
   <header class="topbar">
@@ -46,6 +49,7 @@ app.innerHTML = `
   <aside class="tools" aria-label="移動視角">
     <button class="tool labelled" data-action="open-map">${sticker('compass')}<span>全島</span></button>
     <button id="locate-bottle" class="tool labelled bottle-tool" data-action="locate-bottle" hidden>${sticker('letter')}<span>瓶中信</span></button>
+    <button id="locate-feather" class="tool labelled feather-tool" data-action="find-feather" hidden>${sticker('feather')}<span>羽毛</span></button>
   </aside>
   <div id="swipe-hint" class="swipe-hint" hidden aria-hidden="true">${icon('chevron')}<span>左右滑，沿著島走走</span>${icon('chevron')}</div>
   <div id="migration-status" class="migration-status" role="status" hidden>${icon('butterfly')} 紫斑蝶過境中</div>
@@ -118,7 +122,7 @@ function renderTracker() {
 // One short line that says what to do next while the loop is being learned.
 function coachStep() {
   if (!restoredCount(state) || activeModal || celebrating || mapOpen) return null; const mission = state.missions[0];
-  if (state.tutorial >= TUTORIAL_LENGTH || !mission?.tutorial) return restoredCount(state) === 1 && nextHabitat(state)?.canRestore ? { text: '條件都達成了，找回下一種動物的家。', target: '.next-home' } : null;
+  if (state.tutorial >= TUTORIAL_LENGTH || !mission?.tutorial) return restoredCount(state) === 1 && nextHabitat(state)?.canRestore ? { text: '條件都達成了，找回下一種動物的家。', target: '.next-home' } : tab === 'home' && !state.feathers.length && featherNow(state) ? { text: '有一根羽毛落在草地上，去看看是誰的。', target: select('feather-pin').hidden ? '#locate-feather' : '#feather-pin' } : null;
   if (mission.progress >= mission.goal) return tab === 'photo' ? { text: '任務完成了，離開相機去領獎勵。', target: '.camera-exit' } : { text: '任務完成了，按「領取」拿獎勵。', target: '.mission.done .mission-row' };
   if (mission.type === 'behavior') {
     if (tab !== 'photo') return { text: '山羌回來了。打開相機，替牠拍第一張照片。', target: '.nav-button[data-tab="photo"]' };
@@ -127,7 +131,7 @@ function coachStep() {
     if (framing === 'good') return { text: '構圖剛好，按下快門。', target: '#shutter' };
     return framing === 'near' ? { text: '太近了，按 − 退後一點。', target: '[data-action="zoom-out"]' } : ['far', 'tiny'].includes(framing) ? { text: '按 + 靠近，等取景框變綠。', target: '[data-action="zoom-in"]' } : { text: '拖曳畫面換個角度，等取景框變綠。' };
   }
-  if (mission.type === 'hearts') return tab === 'home' ? { text: '動物頭上冒出愛心，點一下收下來。', target: '.heart-pin:not([hidden])' } : { text: '回到島上，等動物頭上冒出愛心。', target: '.panel-heading .icon-button, .camera-exit' };
+  if (mission.type === 'hearts') return tab === 'home' ? { text: '動物頭上冒出愛心，點一下收下來。', target: '.heart-pin:not([hidden]):not(.covered)' } : { text: '回到島上，等動物頭上冒出愛心。', target: '.panel-heading .icon-button, .camera-exit' };
   if (mission.type === 'upgrade') return tab === 'manage' ? { text: '按住「照顧棲地」，升到 Lv.3。', target: '.care[data-type="habitat"]' } : { text: '生命力可以拿來照顧棲地，打開「棲地」。', target: '.nav-button[data-tab="manage"]' };
   return tab === 'guide' ? { text: '點山羌，讀完介紹再回答一題。', target: '.species-card[data-id="muntjac"]' } : { text: '最後一件事：打開圖鑑，答山羌的觀察筆記。', target: '.nav-button[data-tab="guide"]' };
 }
@@ -150,7 +154,7 @@ let insets = {};
 // Tell the scene which parts of the screen are covered, so what it looks at stays in the open.
 function refreshInsets(immediate = false) {
   const width = window.innerWidth, height = window.innerHeight, wide = roomy(), box = node => { const rect = node && !node.hidden && node.getBoundingClientRect(); return rect?.width ? rect : null; };
-  const bar = box(app.querySelector('.nav')), top = box(app.querySelector(restoredCount(state) ? '.topbar' : '.brand')), docked = box(app.querySelector('.scrim[data-type="arrival"] .modal, .scrim[data-type="choice"] .modal')), card = box(select('tracker')) ?? box(select('opening')), side = docked ?? box(select('panel')) ?? box(select('sheet'));
+  const bar = box(app.querySelector('.nav')), top = box(app.querySelector(restoredCount(state) ? '.topbar' : '.brand')), docked = box(app.querySelector('.scrim[data-type="arrival"] .modal, .scrim[data-type="choice"] .modal, .scrim[data-type="feather"] .modal')), card = box(select('tracker')) ?? box(select('opening')), side = docked ?? box(select('panel')) ?? box(select('sheet'));
   const next = { left: 0, right: 0, top: wide ? (height > 500 ? 62 : 40) : top?.bottom ?? 0, bottom: bar && bar.top > height / 2 ? height - bar.top : 0 };
   if (wide) { if (card) next.left = card.right; if (side) next.right = width - side.left; else if (bar && bar.left > width / 2) next.right = width - bar.left; }
   else { if (card && card.top < height * .3) next.top = card.bottom; else if (card) next.bottom = height - card.top; if (side) next.bottom = height - side.top; }
@@ -161,7 +165,7 @@ function setTab(next) {
   app.classList.toggle('panel-open', ['missions', 'manage', 'guide', 'album'].includes(tab)); app.classList.toggle('camera-open', tab === 'photo');
   app.querySelectorAll('.nav-button').forEach(button => { const active = button.dataset.tab === tab; button.classList.toggle('active', active); if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current'); });
   scene?.setMode(tab === 'photo' ? 'photo' : 'home');
-  if (tab === 'photo') { for (const pins of [litterPins, heartPins, choicePins]) for (const marker of pins.values()) marker.hidden = true; for (const id of ['bottle-pin', 'arrival-pin']) select(id).hidden = true; const key = scene && !scene.following && scene.nearestSubject(); if (key) scene.follow(key); }
+  if (tab === 'photo') { for (const pins of [litterPins, heartPins, choicePins, treePins]) for (const marker of pins.values()) marker.hidden = true; for (const id of ['bottle-pin', 'arrival-pin', 'feather-pin']) select(id).hidden = true; const key = scene && !scene.following && scene.nearestSubject(); if (key) scene.follow(key); }
   refreshPassageControls(); if (tab !== 'home') select('swipe-hint').hidden = true; renderPanel(false); renderCamera(); refreshStats(); refreshInsets();
 }
 const segment = (options, current, action) => `<div class="segments" role="group" aria-label="篩選">${options.map(([value, label]) => `<button class="${String(current) === String(value) ? 'selected' : ''}" data-action="${action}" data-id="${value}" aria-pressed="${String(current) === String(value)}">${label}</button>`).join('')}</div>`;
@@ -205,10 +209,23 @@ function careRow(area, type) {
   return `<div class="care-row"><div class="care-copy"><p><strong>${land ? '棲地' : `${getAnimal(area.animal).name} ${residentCount(level)} 隻`}</strong> <span class="level">Lv.${level}</span></p><small class="promise">${promise}</small>${next ? meter((level - previous) / (next - previous) * 100, '下一個里程碑') : ''}<small class="care-yield"></small></div>
     <button class="button primary care" data-action="care" data-id="${area.id}" data-type="${type}" data-hold-upgrade></button></div>`;
 }
+// 引鳥的樹: what can be planted here for a bird, how far it has grown, or who comes to it.
+const timeLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.ceil(s / 60); return s < 60 ? `${s} 秒` : m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}`; };
+function treeRow({ bird, home, tree }) {
+  const key = `${home}:${bird}`, plant = getPlant(BIRDS[bird].plant), name = getAnimal(bird).name, head = text => `<div class="care-row tree-row">${portrait('plant', plant.id)}<div class="care-copy"><p><strong>${text}</strong></p>`;
+  if (tree?.arrived) return `${head(plant.name)}<small>${name}常來這裡 · 生命力 +${TREE_BONUS}%</small></div></div>`;
+  if (tree) return `${head(`${plant.name}長大中`)}${meter(growthAt(tree, Date.now()) * 100, `${plant.name}長大的進度`)}<small data-tree="${key}"></small></div></div>`;
+  const quote = treeQuote(state, home, bird); return `${head(`種一棵${plant.name}`)}<small>${flockOf(state, bird) ? `會多一隻${name}` : `${name}會飛來`} · 生命力 +${TREE_BONUS}%</small><small>大約 ${timeLeft(quote.minutes * 60_000)}長大</small></div><button class="button primary plant" data-action="plant-tree" data-id="${key}"><span>種下</span><strong>${icon('leaf')} ${formatAmount(quote.cost)}</strong></button></div>`;
+}
+function refreshTrees(now = Date.now()) {
+  for (const node of app.querySelectorAll('[data-tree]')) { const tree = state.trees[node.dataset.tree]; if (!tree) continue; const text = now >= tree.ripeAt ? '長好了，鳥快到了' : `還要 ${timeLeft(tree.ripeAt - now)}`; if (node.textContent !== text) node.textContent = text; const bar = node.parentElement.querySelector('.meter span'); if (bar) bar.style.width = `${(growthAt(tree, now) * 100).toFixed(1)}%`; }
+  for (const button of app.querySelectorAll('[data-action="plant-tree"]')) { const quote = treeQuote(state, ...button.dataset.id.split(':')); button.disabled = !quote?.canPlant; if (quote) setHtml(button.querySelector('strong'), `${icon('leaf')} ${formatAmount(quote.cost)}`); }
+  select('locate-feather').hidden = tab !== 'home' || !featherNow(state);
+}
 function areaCard(area, extra = '') {
   const animal = getAnimal(area.animal);
   return `<article class="area-card" data-area="${area.id}"><div class="area-heading">${portrait('animal', animal.id)}<div><h3>${area.name}</h3><p><span>${area.region}</span><span>${area.trait[0]}</span></p></div><button class="familiar" data-action="species" data-kind="animal" data-id="${animal.id}" aria-label="${animal.name}的熟悉度">${pips(animal.id)}<small>熟悉度</small></button></div>
-    ${extra}${careRow(area, 'habitat')}${careRow(area, 'animal')}<button class="link locate" data-action="focus-area" data-id="${area.id}">${icon('focus')} 去看看</button></article>`;
+    ${extra}${careRow(area, 'habitat')}${careRow(area, 'animal')}${treeOffers(state, area.id).map(treeRow).join('')}<button class="link locate" data-action="focus-area" data-id="${area.id}">${icon('focus')} 去看看</button></article>`;
 }
 function refreshCareButtons() {
   for (const button of app.querySelectorAll('.care')) {
@@ -234,10 +251,18 @@ function guideContent() {
   const switcher = segment([['animal', '動物'], ['plant', '植物']], guideMode, 'guide-mode');
   if (guideMode === 'plant') { const found = plantDiscoveries(state); return `${switcher}<p class="panel-hint">棲地照顧得越好，長出的植物越多。</p><div class="species-grid">${PLANTS.filter(({ id }) => found.has(id)).map(item => `<button class="species-card" data-action="species" data-kind="plant" data-id="${item.id}">${portrait('plant', item.id)}<strong class="species-name">${item.name}</strong></button>`).join('')}</div>`; }
   const known = ANIMALS.filter(({ id }) => isAnimalUnlocked(state, id) && (!isBird(id) || familiarity(state, id).caught)), birds = ANIMALS.filter(({ id }) => isBird(id) && isAnimalUnlocked(state, id) && !familiarity(state, id).caught), next = nextHabitat(state);
+  const missing = BIRD_IDS.find(id => !flockOf(state, id) && !state.lodgers.includes(id));
   return `${switcher}<p class="panel-hint">越熟悉一種動物，全島生命力越高：每多一步 +${FAMILIARITY_BONUS}%，目前 ${collectionMultiplier(state)}%。</p><div class="species-grid">
     ${known.map(item => `<button class="species-card" data-action="species" data-kind="animal" data-id="${item.id}">${portrait('animal', item.id)}<strong class="species-name">${item.name}</strong>${pips(item.id)}${familiarity(state, item.id).canAnswer ? '<em>可答題</em>' : ''}</button>`).join('')}
     ${birds.map(({ id }) => `<button class="species-card locked mystery" data-action="find-bird" data-id="${id}">${portrait('animal', id)}<strong class="species-name">還沒拍到的鳥</strong><small>${icon('camera')} 去找找看</small></button>`).join('')}
+    ${missing && restoredCount(state) ? missingBird(missing) : ''}
     ${next ? `<button class="species-card locked mystery" data-action="choice" data-id="${next.habitat.id}">${portrait('animal', next.habitat.animal)}<strong class="species-name">霧裡的身影</strong><small>${icon('lock')} 下一個要找回的家</small></button>` : ''}</div>`;
+}
+// The next bird that is not here yet, with the clue there is.
+function missingBird(id) {
+  const { plant, homes } = BIRDS[id], feather = featherNow(state), growing = treesOf(state).find(tree => tree.bird === id), open = state.feathers.includes(id) && homes.find(home => state.habitats[home]), name = getPlant(plant).name;
+  const [action, target, clue] = feather?.bird === id ? ['find-feather', id, `${getHabitat(feather.home).name}有一根羽毛`] : growing ? ['focus-tree', growing.key, `等${name}長大`] : open ? ['plant-here', open, `在${getHabitat(open).name}種${name}`] : [null, id, '再找回幾個家看看'];
+  return `<button class="species-card locked mystery" ${action ? `data-action="${action}" data-id="${target}"` : 'disabled'}>${portrait('animal', id)}<strong class="species-name">還沒來的鳥</strong><small>${icon(action ? 'leaf' : 'lock')} ${clue}</small></button>`;
 }
 const starsMarkup = count => `<span class="stars" aria-label="${count} 顆星">${Array.from({ length: 3 }, (_, i) => `<i class="${i < count ? 'on' : ''}">${icon('star')}</i>`).join('')}</span>`;
 const paper = (image, alt = '', imageClass = '', lazy = false) => `<span class="paper-image">${image ? `<img src="${image}" alt="${alt}" class="${imageClass}" ${lazy ? 'loading="lazy"' : ''}>` : icon('images')}</span>`;
@@ -277,7 +302,7 @@ function refreshStats() {
   app.querySelector('.nav').hidden = !started || tab === 'photo' || mapOpen; app.querySelector('.tools').hidden = !started || tab === 'photo' || mapOpen; select('opening').hidden = started; app.classList.toggle('not-started', !started);
   scene?.setChoices(next && started && (state.tutorial >= TUTORIAL_LENGTH || next.canRestore) ? [next.habitat.id] : []); if (refillMissions(state)) save();
   badge('missions', state.missions.filter(({ progress, goal }) => progress >= goal).length); badge('album', state.unreadPhotos.length); badge('guide', ANIMALS.filter(({ id }) => isAnimalUnlocked(state, id) && familiarity(state, id).canAnswer).length); badge('manage', HABITATS.some(area => upgradeQuote(state, area.id, 'habitat')?.canUpgrade || upgradeQuote(state, area.id, 'animal')?.canUpgrade));
-  renderTracker(); refreshMissionPanel(); refreshCareButtons(); refreshPrinter(); refreshQuiz(); if (!scene) refreshCameraActivity(); renderCoach(); refreshInsets(); finish();
+  renderTracker(); refreshMissionPanel(); refreshCareButtons(); refreshTrees(); refreshPrinter(); refreshQuiz(); if (!scene) refreshCameraActivity(); renderCoach(); refreshInsets(); finish();
 }
 
 // ------------------------------------------------------------ windows
@@ -289,7 +314,7 @@ function openModal(title, markup, type = 'info') {
 function closeModal() { quiz = null; select('modal-root').replaceChildren(); activeModal = ''; if (focusBeforeModal?.isConnected) focusBeforeModal.focus({ preventScroll: true }); focusBeforeModal = null; refreshInsets(); }
 function openSpecies(kind, id) {
   const animal = kind === 'animal', item = animal ? getAnimal(id) : getPlant(id); if (!item) return; if (animal && !isAnimalUnlocked(state, id)) return; const known = animal ? familiarity(state, id) : null;
-  openModal(item.name, `${portrait(kind, id, 'hero-portrait')}<p class="scientific">${item.scientific}${animal ? ` · ${item.designation}` : ''}</p><p class="species-fact">${item.fact}</p>
+  openModal(item.name, `${portrait(kind, id, 'hero-portrait')}<p class="scientific">${item.scientific}${animal ? ` · ${item.designation}` : ''}</p><p class="species-fact">${item.fact}</p>${animal && isBird(id) ? `<p class="trait">${sticker('feather')}<span>島上有 ${flockOf(state, id)} 隻。多種一棵${getPlant(BIRDS[id].plant).name}，就會多一隻飛來。</span></p>` : ''}
     ${known ? `<div class="known"><h3>研究手冊</h3><ol>${FAMILIARITY_STEPS.map((step, i) => `<li class="${known.steps[i] ? 'met' : ''}">${icon(known.steps[i] ? 'check' : 'minus')} ${step}${i === 3 && !known.steps[3] ? ` <small>${known.caught} / ${known.total}</small>` : i === 4 && !known.steps[4] ? ` <small>${known.solved} / ${QUIZZES[id].length}</small>` : ''}</li>`).join('')}</ol>
       ${known.canAnswer ? `<button class="button primary full" data-action="quiz" data-id="${id}">${icon('book')} 回答觀察筆記</button>` : known.locked ? `<p class="hint-box">先再拍一張${item.name}的照片，才能繼續答題。</p>` : known.solved < QUIZZES[id].length ? '<p class="hint-box">拍到更多行為，就會多出新的題目。</p>' : ''}</div>
       <div class="behaviors">${item.behaviors.map(behavior => { const photo = state.photos[`${id}:${behavior.key}`]; return photo ? `<button data-action="show-photo" data-id="${id}:${behavior.key}"><span>${behavior.title}</span>${starsMarkup(photo.stars)}${icon('chevron')}</button>` : `<p><span>${behavior.title}</span><small>還沒拍到</small></p>`; }).join('')}</div>
@@ -344,10 +369,34 @@ function openMap() {
 }
 function closeMap() { if (!mapOpen) return; mapOpen = false; select('island-map').hidden = true; select('island-map').replaceChildren(); app.classList.remove('map-open'); refreshStats(); }
 
+// ------------------------------------------------------------ 種樹引鳥
+let lastFeather = null; const waiting = new Map();
+function noteWithLink(text, symbol, action, id, duration) { const note = toast(text, symbol, duration), link = document.createElement('button'); link.className = 'discovery-link'; Object.assign(link.dataset, { action, id }); link.innerHTML = `去看看 ${icon('arrow')}`; note.append(link); }
+function checkTrees(now) {
+  const feather = featherNow(state), mark = feather ? `${feather.home}:${feather.bird}` : ''; if (mark !== lastFeather) { scene?.syncTrees(); if (mark && lastFeather !== null && state.feathers.length) noteWithLink(`有一根羽毛落在${getHabitat(feather.home).name}。`, 'leaf', 'find-feather', mark, 8000); lastFeather = mark; }
+  for (const { key, home, bird } of ripeTrees(state, now)) {
+    if (!waiting.has(key)) { waiting.set(key, now); noteWithLink(`${getHabitat(home).name}的${getPlant(BIRDS[bird].plant).name}長好了，遠處有鳥叫聲。`, 'leaf', 'watch-tree', key, 9000); }
+    else if (now - waiting.get(key) > WAIT_MS && !activeModal && !mapOpen && ['home', 'photo'].includes(tab)) bringBirds(key);
+  }
+}
+function pickFeather() {
+  const feather = featherNow(state); if (!feather) return; takeFeather(state, feather.bird); const { bird, home } = feather, { plant, feather: look, gap, why } = BIRDS[bird], { minutes } = treeQuote(state, home, bird), name = getAnimal(bird).name, tree = getPlant(plant); closeSheet(); refreshStats(); save();
+  openModal('撿到一根羽毛', `<div class="feather-find">${featherSvg(bird)}<p>${look}牠從這裡飛過，卻沒有停下來：${gap}。</p></div><div class="tree-find">${portrait('plant', tree.id)}<p><strong>${tree.name}</strong>${why}</p></div><p class="trait">${sticker('leaf')}<span>大約 ${timeLeft(minutes * 60_000)}長大，${name}就會飛來。這個家的生命力也會 +${TREE_BONUS}%。</span></p>
+    <button class="button primary full plant" data-action="plant-tree" data-id="${home}:${bird}"><span>在${getHabitat(home).name}種下${tree.name}</span><strong></strong></button>`, 'feather'); refreshTrees();
+}
+function plantHere(key) {
+  const [home, bird] = key.split(':'), planted = plantTree(state, home, bird); if (!planted) return; const name = getPlant(BIRDS[bird].plant).name; if (activeModal) closeModal(); if (tab !== 'home') setTab('home'); closeSheet(); scene?.focusTree(key, 1.5); setTimeout(() => scene?.syncTrees(), 650);
+  toast(`${name}種下了，大約 ${timeLeft(planted.minutes * 60_000)}會長大。`, 'leaf', 4200); track({ type: 'tree', area: home, animal: bird }); refreshStats(); save();
+}
+function watchTree(key) { select('toast-root').replaceChildren(); if (activeModal) closeModal(); closeMap(); if (tab !== 'home') setTab('home'); closeSheet(); scene?.focusTree(key); if (state.trees[key] && !state.trees[key].arrived && Date.now() >= state.trees[key].ripeAt) setTimeout(() => bringBirds(key), scene ? 1100 : 0); }
+function bringBirds(key) {
+  const result = welcome(state, key); if (!result) return; waiting.delete(key); scene?.welcome(result); const { bird, home, before, count, xp, promotion } = result, name = getAnimal(bird).name;
+  celebrate(before ? `又來了一隻${name}` : `${name}飛來了`, `${before ? `島上有 ${count} 隻了` : BIRDS[bird].come} · 經驗 +${xp}`, 'feather'); announcePromotion(promotion); if (['manage', 'guide'].includes(tab)) renderPanel(); if (sheet?.id === home) renderSheet(); refreshStats(); save();
+}
 // ------------------------------------------------------------ things that happen
 function checkProgress(now = Date.now()) {
   const result = advance(state, now); refreshTime(now); if (!document.hidden) advanceFieldHearts(state, now); if (result.spawned) { scene?.syncLitter(); save(); }
-  if (result.bottleArrived) { scene?.syncBottle(); refreshPassageControls(); toast('海上飄來一封瓶中信。', 'letter'); save(); } if (result.passage) { refreshPassageControls(); announcePassage(result.passage); save(); } if (result.printed) printed(result.printed); return result;
+  if (result.bottleArrived) { scene?.syncBottle(); refreshPassageControls(); toast('海上飄來一封瓶中信。', 'letter'); save(); } if (result.passage) { refreshPassageControls(); announcePassage(result.passage); save(); } if (result.printed) printed(result.printed); if (restoredCount(state)) checkTrees(now); return result;
 }
 function printed({ reward, photo, fresh, kept, gained, pair, xp, term, promotion }) {
   const key = `${photo.animal}:${photo.behavior}`; if (!kept) keepPicture(key, state.photos[key]); if (pair) keepPicture(`pair:${pair.id}`, state.pairs[pair.id]);
@@ -381,10 +430,10 @@ function startPassage() { if (!inviteMigration(state)) return; closeModal(); set
 const announcePassage = reward => toast(`紫斑蝶已飛越島嶼。生命力 +${formatAmount(reward.energy)}，觀察點數 +${formatAmount(reward.hearts)}。`, 'butterfly', 6200);
 function gainAt(className, left, top, html, life) { const gain = document.createElement('span'); gain.className = className; gain.style.left = left; gain.style.top = top; gain.innerHTML = html; select('world').append(gain); setTimeout(() => gain.remove(), life); }
 function removeLitter(id) {
-  const item = state.litter.find(litter => litter.id === id), reward = clearLitter(state, id); if (!reward) return; const pin = litterPins.get(id), at = pin && !pin.hidden ? [pin.style.left, pin.style.top] : null; pin?.remove(); litterPins.delete(id);
+  const item = state.litter.find(litter => litter.id === id), reward = clearLitter(state, id); if (!reward) return; const pin = litterPins.get(id), at = pin && !pin.hidden && !pin.covered ? [`${pin.at.x}px`, `${pin.at.y}px`] : null; pin?.remove(); litterPins.delete(id);
   const screen = scene?.clearLitterEffect(id), [left, top] = at ?? (screen?.visible ? [`${screen.x}px`, `${screen.y}px`] : []); if (left) gainAt('litter-gain', left, top, `清理${getLitter(item.style).name} <strong>+${formatAmount(reward)}</strong>`, 1450); track({ type: 'litter' }); refreshStats(); save();
 }
-function collectHeart(key) { const reward = collectFieldHeart(state, key); if (!reward) return; track({ type: 'hearts' }); const pin = heartPins.get(key); if (pin) { pin.hidden = true; gainAt('heart-gain', pin.style.left, pin.style.top, `+${formatAmount(reward)}`, 1000); } refreshStats(); save(); }
+function collectHeart(key) { const reward = collectFieldHeart(state, key); if (!reward) return; track({ type: 'hearts' }); const pin = heartPins.get(key); if (pin) { pin.hidden = true; gainAt('heart-gain', `${pin.at.x}px`, `${pin.at.y}px`, `+${formatAmount(reward)}`, 1000); } refreshStats(); save(); }
 const download = (url, filename) => { const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); };
 let replacingStorage = false;
 async function replaceSave(replacement) {
@@ -406,6 +455,7 @@ const actions = {
     if (go.tab === 'home' && mission.type === 'litter' && state.litter.length) scene?.focusLitter(state.litter[0].id); else if (go.tab === 'home' && mission.type === 'hearts') { const [key] = Object.entries(state.fieldHearts).sort(([, a], [, b]) => a.opensAt - b.opensAt)[0] ?? []; scene?.accompany(key ?? scene.nearestSubject()); }
   },
   'close-sheet': closeSheet, photograph, 'zoom-in': () => scene?.changeZoom(1.3), 'zoom-out': () => scene?.changeZoom(1 / 1.3), 'follow-first': () => { const key = scene?.nearestSubject(); if (key) scene.follow(key); }, 'follow-next': () => { const key = scene?.nextSubject(); if (key) scene.follow(key); },
+  'take-feather': pickFeather, 'find-feather': () => { closeMap(); if (tab !== 'home') setTab('home'); if (scene) scene.focusFeather(); else pickFeather(); }, 'plant-tree': plantHere, 'watch-tree': watchTree, 'focus-tree': watchTree, 'plant-here': id => { setTab('home'); scene?.focusArea(id); openSheet(id); }, tree: key => openSheet(key.split(':')[0]),
   'find-bird': id => photograph(id), 'term-go': () => { const term = termSurvey(state); if (term.known) photograph(term.animal); else setTab('photo'); },
   'grow-ring': () => { if (!growRing(state)) return; celebrate(`島嶼長出第 ${state.rings} 圈年輪`, `全島生命力 ${collectionMultiplier(state)}%`, 'sparkle'); renderPanel(); refreshStats(); save(); },
   quiz: id => startQuiz(id, quiz?.index ?? null), 'quiz-next': () => { if (quiz?.stage === 'wrong' && Date.now() >= quiz.until) startQuiz(quiz.id, quiz.index); }, answer: id => answerQuiz(Number(id)),
@@ -439,12 +489,16 @@ document.addEventListener('keydown', event => {
 });
 
 // ------------------------------------------------------------ markers on the island
-function placeMarker(id, point) {
-  const node = typeof id === 'string' ? select(id) : id, below = window.innerHeight - insets.bottom; node.hidden = !point?.visible || tab === 'photo' || mapOpen || point.y < Math.max(barHeight(), insets.top) + 34 || point.y > below + 30;
-  if (!node.hidden) { const half = node.offsetWidth / 2 + 6; node.style.left = `${Math.min(window.innerWidth - half, Math.max(half, point.x))}px`; node.style.top = `${point.y}px`; } return node;
+// Markers move with the island in every frame, each on a layer of its own, so they never lag behind it or shimmer. Icons slide out
+// over the edge of the screen; labels stop there. Where the cards are, both fade.
+function placeMarker(id, point, icon = false) {
+  const node = typeof id === 'string' ? select(id) : id, away = !(icon ? point?.near : point?.visible) || tab === 'photo' || mapOpen; if (node.hidden !== away) node.hidden = away; if (away) return node;
+  const covered = point.y < Math.max(barHeight(), insets.top) + 34 || point.y > window.innerHeight - insets.bottom + 30; if (node.covered !== covered) { node.covered = covered; node.classList.toggle('covered', covered); }
+  let { x } = point; if (!icon) { if (!node.half || node.half.for !== node.textContent) node.half = { for: node.textContent, px: node.offsetWidth / 2 + 6 }; const { px } = node.half; x = Math.min(window.innerWidth - px, Math.max(px, x)); } node.at = { x, y: point.y }; node.style.translate = `${x.toFixed(2)}px ${point.y.toFixed(2)}px`; return node;
 }
 function placeMarkers(pins, positions, action, className, content) {
-  const current = new Set(); for (const item of positions) { current.add(item.id); let node = pins.get(item.id); if (!node && tab !== 'photo' && item.point?.visible) { node = document.createElement('button'); node.className = className; node.dataset.action = action; node.dataset.id = item.id; const { html, label } = content(item); node.innerHTML = html; if (label) node.setAttribute('aria-label', label); select('world').append(node); pins.set(item.id, node); } if (node) placeMarker(node, item.point); }
+  const icon = pins === heartPins || pins === litterPins;
+  const current = new Set(); for (const item of positions) { current.add(item.id); let node = pins.get(item.id); if (!node && tab !== 'photo' && (icon ? item.point?.near : item.point?.visible)) { node = document.createElement('button'); node.className = className; node.dataset.action = action; node.dataset.id = item.id; const { html, label } = content(item); node.innerHTML = html; if (label) node.setAttribute('aria-label', label); select('world').append(node); pins.set(item.id, node); } if (node) placeMarker(node, item.point, icon); }
   for (const [id, node] of pins) if (!current.has(id)) { node.remove(); pins.delete(id); }
 }
 let ticks = 0, hinted = null;
@@ -458,7 +512,8 @@ const callbacks = {
   onChoicePositions: items => { placeMarkers(choicePins, items, 'choice', 'choice-pin', ({ id }) => { const animal = getAnimal(getHabitat(id).animal); return { html: `<span>找回${animal.name}</span>`, label: `找回${animal.name}的家` }; }); const ready = nextHabitat(state)?.canRestore; for (const pin of choicePins.values()) pin.classList.toggle('ready', !!ready); },
   onAnimal: (id, behavior, key) => { const c = scene.crowd.byKey(key), area = getAnimalHabitat(id); openSheet(area?.id ?? null, behavior, id, c?.guest ? getHabitat(c.place.id).name : null); },
   onGround: id => { if (id && state.habitats[id]) { openSheet(id); return; } const next = nextHabitat(state); if (id && next?.habitat.id === id && state.tutorial >= TUTORIAL_LENGTH) { openChoice(id); return; } closeSheet(); },
-  onLitterPositions: items => placeMarkers(litterPins, items, 'clear-litter', 'debris-pin', item => ({ html: sticker('bag'), label: `清理${getLitter(item.style).name}` })), onBottlePosition: point => placeMarker('bottle-pin', point),
+  onLitterPositions: items => placeMarkers(litterPins, items, 'clear-litter', 'debris-pin', item => ({ html: sticker('bag'), label: `清理${getLitter(item.style).name}` })), onFeatherPosition: point => placeMarker('feather-pin', point),
+  onTreePositions: items => { placeMarkers(treePins, items, 'watch-tree', 'tree-pin', ({ id }) => ({ html: `${sticker('leaf')}<span></span>`, label: getPlant(BIRDS[id.split(':')[1]].plant).name })); const now = Date.now(); for (const { id, share } of items) { const node = treePins.get(id); if (!node || node.hidden) continue; const ripe = share >= 1, text = ripe ? '鳥快來了' : timeLeft(state.trees[id].ripeAt - now), span = node.querySelector('span'); if (span.textContent !== text) span.textContent = text; node.classList.toggle('ripe', ripe); node.dataset.action = ripe ? 'watch-tree' : 'tree'; node.style.setProperty('--grown', `${Math.round(share * 100)}%`); } }, onBottlePosition: point => placeMarker('bottle-pin', point),
   onHeartPositions: items => placeMarkers(heartPins, items, 'collect-heart', 'heart-pin', item => ({ html: sticker('heart'), label: `收下${getAnimal(item.id.split(':')[0]).name}的愛心` })),
   onArrivalPosition: (key, point) => { const marker = placeMarker('arrival-pin', point); if (!marker.hidden && marker.dataset.id !== key) { marker.dataset.id = key; marker.querySelector('span').textContent = `${getAnimal(key.split(':')[0]).name}來了`; } },
 };

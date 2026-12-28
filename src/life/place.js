@@ -16,6 +16,8 @@ export class Place {
     this.things = (FIXTURES[id] ?? []).map(([kind, x, z, size, turn = 0]) => ({ kind, x: site.x + x, z: site.z + z, size, turn, r: solidRadius(kind) * size }));
   }
   get blocks() { const grown = world.growth.value[this.site.region]; if (this.grown !== grown) { this.grown = grown; this.cache = [...this.solid.filter(b => b.rank < grown + .4), ...this.wet, ...this.banks]; this.dry = this.cache.filter(b => !b.wet); } return this.cache; }
+  // Something new to walk round.
+  stand(block) { this.solid.push(block); this.grown = null; }
   get landBlocks() { void this.blocks; return this.dry; }
   thing(...kinds) { return this.things.filter(t => kinds.includes(t.kind)); }
   open(x, z, room = .5, edge = 1.1, wade = false) {

@@ -151,8 +151,7 @@ export const ANIMALS = [
   ]),
 ];
 
-// Birds belong to no habitat: they turn up all over the island once enough homes are back.
-export const BIRD_ARRIVALS = { magpie: 1, barbet: 2, eagle: 4, pheasant: 8 };
+// Birds belong to no habitat: they fly all over the island. What brings them here is in birds.js.
 // Neighbours that move in together with a habitat's main animal.
 export const COMPANIONS = { mudskipper: 'spoonbill-lagoon', fiddlercrab: 'spoonbill-lagoon' };
 // When each animal is out and about. A well-framed photograph taken then earns the third star.
@@ -195,6 +194,8 @@ export const PLANTS = [
   tree('cypress', '紅檜', 'Chamaecyparis formosensis', '臺灣特有的大樹，和臺灣扁柏合稱檜木。它們長在雲霧繚繞的中高海拔山區，木材帶有特別的香氣。', 'https://www.forest.gov.tw/MagazineFile/6822'),
   tree('fir', '臺灣冷杉', 'Abies kawakamii', '長在高山上的針葉樹，常和玉山箭竹草坡相鄰，是臺灣亞高山最有代表性的森林。', 'https://www.nps.gov.tw/filesys/dl/type3/142/2270_5a20b834e9076e5afda939b68fc820af.pdf'),
   tree('cane', '玉山箭竹', 'Yushania niitakayamensis', '高山草坡的主角。長在空曠處的只有膝蓋高，長在針葉林裡的卻能超過四公尺。', 'https://www.nps.gov.tw/filesys/dl/type3/81/286_609a06e74491779ae9245ed3f7d9d993.pdf'),
+  tree('bischofia', '茄苳', 'Bischofia javanica', '一支葉柄上長三片小葉。樹冠又寬又密，長得快也活得久，許多村子的老樹公就是茄苳。成串的褐色小果是鳥的食物。', 'https://kmweb.moa.gov.tw/subject/subject.php?id=16998'),
+  tree('raspberry', '玉山懸鉤子', 'Rubus rolfei', '貼著地面蔓延的小灌木，莖節碰到土就會生根。開白色小花，結橙紅色的果子，長在一千八百公尺以上的山地。', 'https://www.future.url.tw/plant/view/238'),
 ];
 
 const area = (id, name, animal, plants, landmarks, region, trait, where) => ({ id, name, animal, plants, landmarks, region, trait, where });

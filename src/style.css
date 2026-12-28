@@ -282,7 +282,9 @@ button .icon { pointer-events: none; }
 .discovery-link { font-size: 13px; }
 
 /* ---- Map markers ---- */
-@keyframes hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+/* They are moved with `translate` alone, which costs no layout and no repainting. */
+:is(.litter-pin, .debris-pin, .heart-pin, .choice-pin, .arrival-pin, .tree-pin) { left: 0; top: 0; will-change: translate, opacity; transition: opacity .18s ease-out, visibility 0s; }
+:is(.litter-pin, .debris-pin, .heart-pin, .choice-pin, .arrival-pin, .tree-pin).covered { opacity: 0; visibility: hidden; transition: opacity .18s ease-out, visibility 0s .18s; }
 .debris-pin, .heart-pin { width: 44px; height: 44px; }
 .debris-pin .icon.sticker { width: 30px; height: 30px; }
 .heart-pin .icon.sticker { width: 32px; height: 32px; }
@@ -290,7 +292,7 @@ button .icon { pointer-events: none; }
 /* The next home calls out of the mist, one small label at a time. */
 .choice-pin { position: absolute; z-index: 1; transform: translate(-50%, -100%); min-height: 44px; padding: 7px 14px; border-radius: 22px; background: #fdfbf2d9; color: #54706c; font-size: 14px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; box-shadow: 0 4px 16px #2b56662b; }
 .choice-pin.ready { z-index: 3; background: #eafbc9; color: #24502c; box-shadow: 0 0 0 2px #8cc152, 0 6px 18px #2b56663d; animation: hop 1.9s ease-in-out infinite; }
-@keyframes hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+@keyframes hop { 50% { transform: translate(-50%, calc(-100% - 5px)); } }
 
 /* Over a window the banners move to the foot of the screen, off its title. */
 #app:has(.scrim) .celebrate { top: auto; bottom: calc(22px + var(--safe-bottom)); }
@@ -397,7 +399,7 @@ button .icon { pointer-events: none; }
 .hero-portrait img { padding: 6px; }
 .scrim[data-type="arrival"] { place-items: end center; padding-bottom: calc(28px + var(--safe-bottom)); background: linear-gradient(180deg, #133b4100 45%, #133b4166); backdrop-filter: none; }
 .scrim[data-type="quiz"] { place-items: start center; padding-top: max(17px, 12dvh); }
-.scrim[data-type="choice"] { place-items: center end; padding-right: max(var(--right-edge), 3vw); background: linear-gradient(270deg, #133b4152, #133b4100 60%); backdrop-filter: none; }
+.scrim:is([data-type="choice"], [data-type="feather"]) { place-items: center end; padding-right: max(var(--right-edge), 3vw); background: linear-gradient(270deg, #133b4152, #133b4100 60%); backdrop-filter: none; }
 .stars i { display: grid; }
 .stars i:not(.on) .icon { fill: #e9ebdf; color: #b9c2b2; }
 .behaviors .stars + .icon { margin-left: 0; }
@@ -509,7 +511,7 @@ button .icon { pointer-events: none; }
   .coach { left: var(--left-edge); transform: none; width: max-content; max-width: calc(100% - 96px); bottom: calc(var(--bar) + 26px + var(--safe-bottom)); padding: 7px 13px 7px 8px; }
   .panel-open .coach { bottom: auto; top: calc(70px + var(--safe-top)); max-width: calc(100% - 16px); }
   .camera-open .coach { left: var(--left-edge); max-width: calc(100% - 72px); top: calc(12px + var(--safe-top)); }
-  .scrim[data-type="choice"] { place-items: end center; padding: 10px 10px calc(14px + var(--safe-bottom)); background: linear-gradient(180deg, #133b4100 40%, #133b4152); }
+  .scrim:is([data-type="choice"], [data-type="feather"]) { place-items: end center; padding: 10px 10px calc(14px + var(--safe-bottom)); background: linear-gradient(180deg, #133b4100 40%, #133b4152); }
   .scrim[data-type="choice"] .hero-portrait { height: 104px; }
   .shutter-row { gap: 9px; }
   .shutter-row .tool.labelled { min-width: 64px; }
@@ -610,4 +612,33 @@ button .icon { pointer-events: none; }
 .passage-reward span:last-child { background: #f5e7e8; color: #805850; }
 @media (max-width: 759px), (max-height: 500px) {
   .panel-open .migration-status { display: none; }
+}
+
+/* 種樹引鳥 */
+.feather-pin { background: #e9f1fdf2; color: #2f4a77; }
+.feather-pin::after { background: #e9f1fd; }
+.feather-tool { color: #35588f; }
+.tree-pin { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 3px 9px 3px 5px; transform: translate(-50%, -100%); border-radius: 15px; color: #2f5a3c; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; background: linear-gradient(90deg, #cfe9b4f0 var(--grown, 0%), #fbf8e9f0 var(--grown, 0%)); box-shadow: 0 3px 10px #17433b33; }
+.tree-pin::before { content: ""; position: absolute; inset: -8px 0; }
+.tree-pin .icon.sticker { width: 20px; height: 20px; }
+.tree-pin.ripe { background: #fff0cb; color: #6b4e1c; animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translate(-50%, calc(-100% - 5px)); } }
+.tree-row { grid-template-columns: 46px 1fr auto; gap: 10px; }
+.tree-row .portrait { width: 46px; height: 46px; border-radius: 12px; background: #eaf3dc; }
+.tree-row .care-copy strong { font-size: 14px; }
+.plant { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.tree-row .plant { flex-direction: column; gap: 1px; min-height: 48px; padding: 5px 13px; font-size: 13px; }
+.plant strong { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.plant strong .icon { width: 15px; height: 15px; }
+.feather-find { display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: center; margin: 8px 0 10px; }
+.feather-find .feather { width: 74px; height: 132px; transform: rotate(14deg); filter: drop-shadow(0 3px 3px #2a3b4a33); }
+.feather-find p, .tree-find p { margin: 0; font-size: 14.5px; line-height: 1.7; }
+.tree-find { display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: center; margin: 0 0 12px; padding: 9px 11px 9px 9px; border-radius: 15px; background: #eef5e3; }
+.tree-find .portrait { width: 74px; height: 74px; border-radius: 12px; background: #e0edcf; }
+.tree-find strong { display: block; }
+.tree-find p { font-size: 13.5px; }
+@media (max-height: 500px) {
+  .feather-find { grid-template-columns: 44px 1fr; margin: 2px 0 6px; } .feather-find .feather { width: 44px; height: 72px; } .feather-find p { font-size: 13px; line-height: 1.55; }
+  .tree-find { grid-template-columns: 46px 1fr; gap: 9px; margin-bottom: 6px; padding: 6px 9px 6px 7px; } .tree-find .portrait { width: 46px; height: 46px; } .tree-find p { font-size: 12.5px; line-height: 1.5; }
+  .scrim[data-type="feather"] .trait { margin-bottom: 7px; padding: 5px 9px; font-size: 12.5px; }
 }

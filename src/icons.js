@@ -46,6 +46,11 @@ export const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 2
 // dark outline, and the whole shape gets a white halo, so it reads on any background without a box.
 const ink = '#2c463c';
 const stickers = {
+  feather: [
+    ['path', 'd="M19.6 3.2c-6.8.4-11.6 4-12.6 9.4-.3 1.7-.2 3.2.2 4.8 1.6.4 3.3.4 5-.1 4.9-1.4 7.6-6.4 7.4-14.1Z"', '#4f86dc'],
+    ['path', 'd="M19.6 3.2c-1.8.1-3.4.4-4.9.9 1 1.6 2.6 2.9 4.5 3.6.3-1.4.5-2.9.4-4.5Z"', '#ffffff', 0],
+    ['path', 'd="M4 21C7.4 15.4 11.600 10.6 16.400 6.800"', 'none', '#fff4da'],
+  ],
   flag: [
     ['rect', 'x="4.4" y="2.8" width="2" height="19" rx="1"', '#a9785a'],
     ['path', 'd="M6.4 4.4c4.6-2.4 7.6 2.2 13.4-.2v9.4c-5.8 2.4-8.8-2.2-13.4.2Z"', '#f4b04f'],

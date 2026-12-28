@@ -2,6 +2,7 @@
 import { ANIMALS, HABITATS } from '../src/data.js';
 import { ANIMAL_MILESTONES, FIELD_HEART_MS, HABITAT_MILESTONES, advance, advanceFieldHearts, answerQuestion, clearLitter, collectFieldHeart, familiarity, familiarityTotal, isAnimalUnlocked, newGame, nextHabitat, nextQuestion, rankOf, rates, restoreHabitat, restoredCount, schedulePhoto, upgrade, upgradeQuote } from '../src/game.js';
 import { claimMission, recordEvent, refillMissions } from '../src/missions.js';
+import { featherNow, plantTree, ripeTrees, takeFeather, treeOffers, welcome } from '../src/birds.js';
 
 const IMAGE = 'data:image/jpeg;base64,YQ==', DAY = 86_400_000, HOUR = 3_600_000;
 export const SESSIONS = [[8, 60], [13, 60], [20, 60]];
@@ -24,8 +25,14 @@ export class Player {
     if (now >= this.quizAt) { this.quizAt = now + 50_000; const open = ANIMALS.filter(({ id }) => isAnimalUnlocked(state, id) && familiarity(state, id).canAnswer); if (open.length && random() < .5) { const { id } = this.pick(open), q = nextQuestion(state, id, random), right = random() < .8, result = answerQuestion(state, id, q, right); if (result?.right) recordEvent(state, { type: 'quiz', animal: id }); } }
     if (now < this.lookAt) return; this.lookAt = now + 8000; refillMissions(state, random); const known = familiarityTotal(state); if (known > (this.known ?? 0)) this.say('a species known better'); this.known = known; const { rank } = rankOf(state); if (rank > (this.rank ?? 1)) this.say(`rank ${rank}`); this.rank = rank;
     for (const mission of [...state.missions]) if (mission.progress >= mission.goal) claimMission(state, mission.id, now, random);
-    const next = nextHabitat(state); if (next?.canRestore) { restoreHabitat(state, next.habitat.id, now); this.homes.push({ id: next.habitat.id, day: (now - this.start) / DAY, minutes: this.active / 60_000, xp: state.xp }); this.say(`home ${next.habitat.id}`); }
+    this.tendTrees(); const next = nextHabitat(state); if (next?.canRestore) { restoreHabitat(state, next.habitat.id, now); this.homes.push({ id: next.habitat.id, day: (now - this.start) / DAY, minutes: this.active / 60_000, xp: state.xp }); this.say(`home ${next.habitat.id}`); }
     this.spend(nextHabitat(state));
+  }
+  // Picks up a feather, plants what the birds want, and goes to see them come.
+  tendTrees() {
+    const { state, now } = this, feather = featherNow(state); if (feather) { takeFeather(state, feather.bird); this.say(`feather ${feather.bird}`); }
+    for (const { id } of HABITATS) for (const { bird, home, tree } of treeOffers(state, id)) if (!tree && plantTree(state, home, bird, now)) { recordEvent(state, { type: 'tree', area: home, animal: bird }); this.say(`tree ${home}:${bird}`); }
+    for (const { key } of ripeTrees(state, now)) { welcome(state, key, now); this.say(`birds ${key}`); }
   }
   photograph() {
     const { state, random } = this; this.photoAt = this.now + 50_000; const seen = ANIMALS.filter(({ id }) => isAnimalUnlocked(state, id)).flatMap(animal => animal.behaviors.map(behavior => ({ animal, behavior }))), fresh = seen.filter(({ animal, behavior }) => !state.photos[`${animal.id}:${behavior.key}`]), better = seen.filter(({ animal, behavior }) => state.photos[`${animal.id}:${behavior.key}`]?.stars < 3);

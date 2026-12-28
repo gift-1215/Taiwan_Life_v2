@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMALS, HABITATS, PLANTS } from '../src/data.js';
+import { ANIMALS, HABITATS, PLANTS, getHabitat, getPlant, isSea } from '../src/data.js';
+import { BIRDS, featherNow, flockOf, isBird, plantTree, ripeTrees, takeFeather, treeOffers, treeQuote, welcome } from '../src/birds.js';
+import { TUTORIAL_LENGTH } from '../src/missions.js';
 import { formatAmount, formatRate, percentOf, whole } from '../src/amount.js';
 import { ANIMAL_MILESTONES, FAMILIARITY_BONUS, FIELD_HEART_INTERVAL_MS, FIELD_HEART_MS, HABITAT_MILESTONES, HOME_XP, ISLAND_DAY_MS, MAX_HABITAT_LEVEL, MIGRATION_MS, OFFLINE_LIMIT_MS, PHOTO_PRINT_MS, RANK_XP, REPEAT_PHOTO_MS, RING_BONUS, UNATTENDED_HEART_PERCENT, advance, advanceFieldHearts, answerQuestion, clearLitter, collectFieldHeart, collectionMultiplier, familiarity, gainXp, growRing, habitatRates, inviteMigration, isAnimalUnlocked, islandTime, migrationReward, newGame, nextHabitat, nextQuestion, plantDiscoveries, priceOf, rankOf, rates, residentCount, restoreHabitat, restoreSave, restoredCount, ringOffer, schedulePhoto, serialize, termSurvey, upgrade, upgradeQuote } from '../src/game.js';
 import { currentTerm } from '../src/terms.js';
@@ -101,8 +103,25 @@ test('越熟悉一種動物，全島生命力越高；拍到更多行為才有�
   for (let i = 0; i < 5; i++) answerQuestion(state, 'muntjac', nextQuestion(state, 'muntjac', () => 0), true); assert.equal(familiarity(state, 'muntjac').solved, 5); assert.equal(collectionMultiplier(restoreSave(serialize(state), at + 60_000)), collectionMultiplier(state));
 });
 
-test('鳥沒有棲地，跟著找回的進度飛來', () => {
-  assert.ok(HABITATS.every(({ animal }) => !['magpie', 'barbet', 'eagle', 'pheasant'].includes(animal))); const state = newGame(0); assert.equal(isAnimalUnlocked(state, 'magpie'), false); restoreHabitat(state, 'foothill', 0); assert.equal(isAnimalUnlocked(state, 'magpie'), true); assert.equal(isAnimalUnlocked(state, 'eagle'), false); restoreAll(state); assert.ok(ANIMALS.every(({ id }) => isAnimalUnlocked(state, id)));
+test('鳥不會自己冒出來：先撿到羽毛，種下牠要的樹，長好了才飛來', () => {
+  const birds = Object.keys(BIRDS), state = newGame(0); assert.deepEqual(birds.sort(), ['barbet', 'eagle', 'magpie', 'pheasant']); assert.ok(HABITATS.every(({ animal }) => !isBird(animal)));
+  restoreHabitat(state, 'foothill', 0); assert.equal(featherNow(state), null, 'the first lessons come first'); state.tutorial = TUTORIAL_LENGTH; assert.deepEqual(featherNow(state), { bird: 'magpie', home: 'foothill' });
+  assert.equal(plantTree(state, 'foothill', 'magpie', 0), null, 'nobody knows yet what it wants'); assert.ok(takeFeather(state, 'magpie')); assert.equal(takeFeather(state, 'magpie'), false); assert.equal(featherNow(state), null); assert.deepEqual(treeOffers(state, 'foothill').map(({ bird }) => bird), ['magpie']);
+  state.energy = 0n; assert.equal(plantTree(state, 'foothill', 'magpie', 0), null); const { cost, minutes } = treeQuote(state, 'foothill', 'magpie'); state.energy = cost; assert.ok(plantTree(state, 'foothill', 'magpie', 0)); assert.equal(state.energy, 0n); assert.equal(plantTree(state, 'foothill', 'magpie', 0), null, 'one of a kind in each home');
+  assert.equal(isAnimalUnlocked(state, 'magpie'), false); assert.equal(welcome(state, 'foothill:magpie', minutes * 60_000 - 1), null); assert.equal(ripeTrees(state, minutes * 60_000 - 1).length, 0);
+  // Grows on while the game is closed.
+  const later = restoreSave(serialize(state), minutes * 60_000), before = rates(later).energy; assert.equal(ripeTrees(later, minutes * 60_000).length, 1); const { count } = welcome(later, 'foothill:magpie', minutes * 60_000); assert.equal(count, 3); assert.ok(isAnimalUnlocked(later, 'magpie')); assert.ok(rates(later).energy > before);
+  assert.equal(isAnimalUnlocked(later, 'barbet'), false); assert.equal(featherNow(later), null); restoreAll(later); assert.equal(isAnimalUnlocked(later, 'barbet'), false, 'more homes alone bring no birds'); assert.equal(featherNow(later).bird, 'barbet');
+  for (const [bird, { plant, homes }] of Object.entries(BIRDS)) { assert.ok(getPlant(plant), plant); assert.ok(homes.length >= 3 && homes.every(id => getHabitat(id) && !isSea(id))); takeFeather(later, bird); for (const home of homes) { later.energy = 10n ** 99n; if (!later.trees[`${home}:${bird}`]) { assert.ok(plantTree(later, home, bird, 1e7)); assert.ok(welcome(later, `${home}:${bird}`, 1e9)); } } assert.equal(flockOf(later, bird), BIRDS[bird].first + homes.length - 1); }
+  assert.ok(ANIMALS.every(({ id }) => isAnimalUnlocked(later, id))); assert.equal(featherNow(later), null);
+});
+
+test('舊存檔裡拍過的鳥會留下來，還沒拍到的從羽毛開始', () => {
+  const state = newGame(0); restoreAll(state); state.tutorial = TUTORIAL_LENGTH; const { trees, feathers, lodgers, ...old } = JSON.parse(serialize(state)); void trees; void feathers; void lodgers; for (const id of ['cape', 'ridge', 'log-valley']) delete old.habitats[id];
+  old.photos = { 'magpie:rest': { animal: 'magpie', behavior: 'rest', stars: 2, takenAt: 5, readyAt: 6 }, 'eagle:soar': { animal: 'eagle', behavior: 'soar', stars: 1, takenAt: 5, readyAt: 6 } }; const kept = restoreSave(old, 100);
+  assert.deepEqual(Object.keys(kept.photos).sort(), ['eagle:soar', 'magpie:rest']); assert.equal(flockOf(kept, 'magpie'), 3); assert.equal(flockOf(kept, 'eagle'), 1, 'it stays although no home for its tree is back'); assert.equal(flockOf(kept, 'barbet'), 0); assert.equal(featherNow(kept).bird, 'barbet');
+  const again = restoreSave(serialize(kept), 200); assert.deepEqual([again.trees, again.feathers, again.lodgers], [kept.trees, kept.feathers, kept.lodgers]);
+  const broken = JSON.parse(serialize(kept)); broken.trees = { 'foothill:magpie': { plantedAt: 'x' }, 'dune:magpie': { plantedAt: 0, ripeAt: 1 }, 'foothill:dodo': { plantedAt: 0, ripeAt: 1 }, 'gorge:magpie': { plantedAt: 5, ripeAt: 9e15 } }; const read = restoreSave(broken, 200); assert.deepEqual(Object.keys(read.trees), ['gorge:magpie']); assert.ok(read.trees['gorge:magpie'].ripeAt <= 5 + 180 * 60_000);
 });
 
 test('全部找回以後可以一直長年輪，越長越貴', () => {

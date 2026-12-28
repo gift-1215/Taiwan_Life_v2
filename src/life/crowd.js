@@ -1,7 +1,7 @@
 // Everyone on the island. Decides who lives where, lets neighbours visit each other, sends the birds across the
 // island, and only animates what the camera can see.
 import * as THREE from 'three';
-import { SEA, SITES, groundAt, landDistance, poolsOf, randomFrom, regionOf, siteAt, stepAt } from '../world/geo.js';
+import { SEA, SITES, groundAt, surfaceAt, landDistance, poolsOf, randomFrom, regionOf, siteAt, stepAt } from '../world/geo.js';
 import { KINDS, plantGeometry } from '../world/flora.js';
 import { world } from '../world/land.js';
 import { Place } from './place.js';
@@ -16,21 +16,21 @@ import { Company, gapOf, reach, strip } from './company.js';
 
 export const RESIDENTS = { foothill: 'muntjac', dune: 'hare', 'spoonbill-lagoon': 'spoonbill', coral: 'macaque', 'fern-ridge': 'civet', cape: 'sika', 'log-valley': 'pangolin', rift: 'boar', gorge: 'serow', mist: 'squirrel', 'rain-pool': 'frog', ridge: 'leopardcat', 'spring-creek': 'salmon', alpine: 'sambar', saddle: 'marten', 'cloud-forest': 'bear', estuary: 'dolphin', grove: 'bat', 'turtle-shore': 'turtle', 'deep-water': 'whale' };
 const SWIMMERS = { salmon: Trout, frog: Frog, turtle: Turtle, bat: Bat, spoonbill: Spoonbill }, SEAGOING = { dolphin: Dolphin, whale: Whale };
-// Which birds arrive once this many homes are back.
-export const BIRDS = [{ id: 'magpie', from: 1, flock: 4 }, { id: 'barbet', from: 2, flock: 2 }, { id: 'eagle', from: 4, flock: 1 }, { id: 'pheasant', from: 8, flock: 2 }];
 // Where a barbet finds fruit.
-const LEAFY = new Set(['camphor', 'round', 'cherry', 'koelreuteria', 'elaeocarpus', 'lagerstroemia', 'fig', 'oak', 'rubtree', 'beetree']);
-const BEARING = new Set(['fig', 'camphor', 'elaeocarpus']);
+const LEAFY = new Set(['camphor', 'round', 'cherry', 'koelreuteria', 'elaeocarpus', 'lagerstroemia', 'fig', 'fig-bird', 'cherry-bird', 'bischofia', 'oak', 'rubtree', 'beetree']);
+const BEARING = new Set(['fig', 'fig-bird', 'camphor', 'elaeocarpus']);
 const ROCKS = new Set(['boulder', 'coralrock', 'marble']);
 const PERCHES = new Set(['rubtree', 'beetree', 'camphor', 'round', 'cherry', 'koelreuteria', 'elaeocarpus', 'lagerstroemia', 'fig', 'oak', 'cypress', 'fir', 'hemlock', 'boulder', 'coralrock', 'marble']), HIGH = new Set(['mist', 'alpine', 'saddle', 'cloud-forest', 'gorge', 'spring-creek']);
 
 export class Crowd {
   constructor(plants, { seed = 7 } = {}) {
-    this.group = new THREE.Group(); this.spray = new Spray(); this.group.add(this.spray.group); this.plants = plants; this.random = randomFrom(seed * 911); this.time = 'day'; this.all = []; this.places = new Map(); this.homes = {}; this.birds = {}; this.holes = new Map(); this.focus = new THREE.Vector3(); this.visitAt = 14; this.clock = 0; this.fly2 = makeFly(); this.group.add(this.fly2); this.company = new Company(this);
+    this.group = new THREE.Group(); this.spray = new Spray(); this.group.add(this.spray.group); this.plants = plants; this.random = randomFrom(seed * 911); this.time = 'day'; this.all = []; this.places = new Map(); this.homes = {}; this.birds = {}; this.own = []; this.holes = new Map(); this.focus = new THREE.Vector3(); this.visitAt = 14; this.clock = 0; this.fly2 = makeFly(); this.group.add(this.fly2); this.company = new Company(this);
     // The feet rest on whatever is highest right above the stem.
-    const top = new Map(), ray = new THREE.Raycaster(new THREE.Vector3(0, 40, 0), new THREE.Vector3(0, -1, 0)), height = kind => { if (!top.has(kind)) { const g = plantGeometry(kind, 1), hit = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0]; top.set(kind, hit ? 40 - hit.distance : g.boundingBox.max.y); } return top.get(kind); };
+    const top = this.tops = new Map(), ray = new THREE.Raycaster(new THREE.Vector3(0, 40, 0), new THREE.Vector3(0, -1, 0)), height = this.heightOver = kind => { if (!top.has(kind)) { const g = plantGeometry(kind, 1), hit = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0]; top.set(kind, hit ? 40 - hit.distance : g.boundingBox.max.y); } return top.get(kind); };
     this.perches = plants.filter(p => PERCHES.has(p.kind)).map(p => ({ x: p.x, y: p.y + height(p.kind) * p.size - .03, z: p.z, region: p.region, rank: p.rank, kind: p.kind }));
   }
+  // A tree the player planted stands in fruit: a place to come down, liked best by the birds it was planted for.
+  perch({ x, y, z, region, home, kind, size, bird }) { this.own.push({ x, z, home, bird, y }); if (bird !== 'pheasant') this.perches.push({ x, y: y + this.heightOver(kind) * size - .03, z, region, rank: -9, kind, bird }); }
   place(id) { if (!this.places.has(id)) this.places.set(id, new Place(id, this.plants)); return this.places.get(id); }
   add(c) {
     c.crowd = this; if (c instanceof Walker) { this.company.count(); for (let i = 0; i < 14 && !this.company.free(c, c.at.x, c.at.z); i++) { const s = c.place.spot(this.random, { room: c.radius + .3 }); c.at.set(s.x, groundAt(s.x, s.z), s.z); } }
@@ -38,15 +38,25 @@ export class Crowd {
     this.all.push(c); this.group.add(c.model); c.settle(0, true); return c; }
   remove(c) { this.all.splice(this.all.indexOf(c), 1); this.group.remove(c.model); }
 
-  // `state`: { homes: {id: number of residents} }
-  sync(homes) {
+  // `homes`: {id: number of residents}, `flocks`: {bird: number of them on the island}.
+  sync(homes, flocks = {}) {
     for (const [id, count] of Object.entries(homes)) {
       const animal = RESIDENTS[id]; let have = this.homes[id] ?? 0; const options = { seed: 11 + SITES[id].region, home: id };
       for (; have < count; have++) { const make = SEAGOING[animal]; const c = make ? new make(have, options) : SWIMMERS[animal] ? new SWIMMERS[animal](have, this.place(id), options) : new Walker(animal, have, this.place(id), options); this.add(c); }
       this.homes[id] = have;
       if (id === 'spoonbill-lagoon' && !this.tidal) { this.tidal = true; const p = this.place(id); for (let i = 0; i < 3; i++) { this.add(new Mudskipper(i, p, options)); const crab = this.add(new Crab(i, p, options)); this.group.add(burrow(crab.hole, i)); } }
     }
-    const open = Object.keys(this.homes).length; for (const { id, from, flock } of BIRDS) if (open >= from) for (let have = this.birds[id] ?? 0; have < flock; have++) { this.birds[id] = have + 1; this.add(new IslandBird(id, have, this, { seed: 29 + have })); }
+    for (const [id, flock] of Object.entries(flocks)) for (let have = this.birds[id] ?? 0; have < flock; have++) { this.birds[id] = have + 1; this.add(new IslandBird(id, have, this, { seed: 29 + have })); }
+  }
+  // New ones fly in from off the island, one behind the other, to the tree that was planted for them. `far`: how far off
+  // they are when they start, so that nobody sees them begin. Returns the first.
+  arrive(id, flock, spot, far = 44) {
+    const side = surfaceAt(spot.x + 16, spot.z + 4) + surfaceAt(spot.x + 28, spot.z + 6) < surfaceAt(spot.x - 16, spot.z + 4) + surfaceAt(spot.x - 28, spot.z + 6) ? 1 : -1; let first = null;
+    for (let have = this.birds[id] ?? 0, k = 0; have < flock; have++, k++) {
+      this.birds[id] = have + 1; const c = this.add(new IslandBird(id, have, this, { seed: 29 + have })), tree = k ? null : this.perches.find(p => p.bird === id && p.x === spot.x && p.z === spot.z), to = tree ? { x: tree.x, y: tree.y, z: tree.z, ground: false, kind: tree.kind, fruit: BEARING.has(tree.kind) } : this.landing(c, { ground: id === 'pheasant', by: spot }) ?? { x: spot.x + 2, y: groundAt(spot.x + 2, spot.z + 1), z: spot.z + 1, ground: true };
+      const off = far + k * 3.4, z = spot.z + 6 + (k % 2) * 1.6; c.comeIn({ x: spot.x + side * off, y: Math.max(spot.y, surfaceAt(spot.x + side * off, z)) + 11 + (k % 3) * .7, z }, to); first ??= c;
+    }
+    return first;
   }
   get open() { return Object.keys(this.homes).filter(id => !SITES[id].sea); }
   near(c) { return this.all.filter(o => o.home === c.home && o.id === c.id); }
@@ -58,7 +68,9 @@ export class Crowd {
     const { random } = this, homes = this.open.filter(id => bird.id !== 'pheasant' || HIGH.has(id)); if (!homes.length) return null;
     const from = by ?? (random() < .62 ? this.focus : bird.at), ranked = homes.map(id => ({ id, d: Math.hypot(SITES[id].x - from.x, SITES[id].z - from.z) })).sort((a, b) => a.d - b.d), pick = ranked[Math.min(ranked.length - 1, Math.floor(random() ** 2.4 * ranked.length))].id, site = SITES[pick], range = by ? 7 : 24;
     const taken = (x, z, r) => Math.hypot(bird.at.x - x, bird.at.z - z) < 4 || this.all.some(o => o !== bird && (o.free === true || o.perched) && Math.hypot((o.next ?? o.spot ?? o.at).x - x, (o.next ?? o.spot ?? o.at).z - z) < r + reach(bird) + reach(o) - .8) || this.all.some(o => o.thing && (o.leap || o.step?.go === 'perch') && Math.hypot(o.thing.x - x, o.thing.z - z) < 1) || !this.company.free(bird, x, z);
-    if (!ground) { const list = this.perches.filter(p => (bird.id === 'eagle' || (bird.id === 'barbet' ? LEAFY.has(p.kind) : !ROCKS.has(p.kind))) && world.growth.value[p.region] > p.rank + .3 && this.homes[Object.keys(SITES)[p.region]] && Math.hypot(p.x - (by?.x ?? site.x), p.z - (by?.z ?? site.z)) < range && !taken(p.x, p.z, 1.4)); if (list.length) { const figs = bird.id === 'barbet' ? list.filter(p => BEARING.has(p.kind)) : [], from = figs.length && (bird.wish === 'fruit' || random() < .75) ? figs : list, p = from[Math.floor(random() * from.length)]; return { x: p.x, y: p.y, z: p.z, ground: false, kind: p.kind, fruit: BEARING.has(p.kind) || !this.figs() }; } }
+    if (!ground) { const list = this.perches.filter(p => (bird.id === 'eagle' || (bird.id === 'barbet' ? LEAFY.has(p.kind) : !ROCKS.has(p.kind))) && world.growth.value[p.region] > p.rank + .3 && this.homes[Object.keys(SITES)[p.region]] && Math.hypot(p.x - (by?.x ?? site.x), p.z - (by?.z ?? site.z)) < range && !taken(p.x, p.z, 1.4)); const own = by ? [] : list.filter(p => p.bird === bird.id); if (own.length && random() < .5) { const p = own[Math.floor(random() * own.length)]; return { x: p.x, y: p.y, z: p.z, ground: false, kind: p.kind, fruit: BEARING.has(p.kind) }; } if (list.length) { const figs = bird.id === 'barbet' ? list.filter(p => BEARING.has(p.kind)) : [], from = figs.length && (bird.wish === 'fruit' || random() < .75) ? figs : list, p = from[Math.floor(random() * from.length)]; return { x: p.x, y: p.y, z: p.z, ground: false, kind: p.kind, fruit: BEARING.has(p.kind) || !this.figs() }; } }
+    // 帝雉 likes to look for its food where raspberries were planted for it.
+    by ??= bird.id === 'pheasant' && random() < .4 ? this.own.find(t => t.bird === 'pheasant' && t.home === pick) ?? null : null;
     const place = this.place(pick); for (let i = 0; i < 30; i++) { const s = by ? { x: by.x + (random() - .5) * 6, z: by.z + (random() - .5) * 5 } : place.spot(random, { room: .5 }), home = siteAt(s.x, s.z, .6); if (!home || !this.homes[home.id] || !this.place(home.id).open(s.x, s.z, .4, .8) || taken(s.x, s.z, 1)) continue; return { x: s.x, y: groundAt(s.x, s.z), z: s.z, ground: true, id: home.id }; }
     const s = place.spot(random, { room: .4 }); return { x: s.x, y: groundAt(s.x, s.z), z: s.z, ground: true, id: pick };
   }

@@ -23,17 +23,21 @@ export const shapeOf = (c, now, every = .12) => { if (!c.shape || Math.abs(now -
 const solid = new Map();
 const bodyOfPlant = kind => { if (!solid.has(kind)) { const g = plantGeometry(kind, 0), mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); const { max, min } = g.boundingBox, wide = Math.max(max.x, -min.x, max.z, -min.z), p = g.getAttribute('position'); let low = max.y; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > wide * .62) low = Math.min(low, p.getY(i)); solid.set(kind, { mesh, tall: max.y, wide, low: Math.max(0, low) }); } return solid.get(kind); };
 // Grass and flowers are thin enough to look through, unless the animal itself is no bigger than a crab.
-const THIN = new Set(['grass', 'flower', 'silvergrass', 'fern', 'reed', 'lily', 'form']), STALKS = new Set(['silvergrass', 'reed']);
+const THIN = new Set(['sapling', 'raspberry', 'raspberry-young', 'grass', 'flower', 'silvergrass', 'fern', 'reed', 'lily', 'form']), STALKS = new Set(['silvergrass', 'reed']);
 // The crowns the camera has to go round. It never enters one: coming near, it rises and passes over the leaves.
 export class Canopy {
   constructor(plants) { this.squares = new Map(); for (const p of plants) { if (THIN.has(p.kind)) continue; const { tall, wide, low } = bodyOfPlant(p.kind), item = { x: p.x, z: p.z, region: p.region, rank: p.rank, low: p.y + low * p.size, top: p.y + tall * p.size, wide: wide * p.size }, key = Math.floor(p.x / 8) * 1000 + Math.floor(p.z / 8); if (!this.squares.has(key)) this.squares.set(key, []); this.squares.get(key).push(item); } }
+  // Trees that still grow are told again each time they are larger.
+  keep(key, p) { if (THIN.has(p.kind)) return; const { tall, wide, low } = bodyOfPlant(p.kind); (this.own ??= new Map()).set(key, { x: p.x, z: p.z, region: p.region, rank: p.rank, low: p.y + low * p.size, top: p.y + tall * p.size, wide: wide * p.size }); }
   // How much higher the lens has to be at this place.
   rise(x, y, z) {
     const i = Math.floor(x / 8), j = Math.floor(z / 8); let most = 0;
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const p of this.squares.get(a * 1000 + b) ?? []) {
-      const h = Math.hypot(p.x - x, p.z - z), out = p.wide + 1.9; if (h > out || y > p.top + 1 || y < p.low - 1 || world.growth.value[p.region] < p.rank) continue;
+    const see = p => {
+      const h = Math.hypot(p.x - x, p.z - z), out = p.wide + 1.9; if (h > out || y > p.top + 1 || y < p.low - 1 || world.growth.value[p.region] < p.rank) return;
       const middle = (p.low + p.top) / 2, over = middle + (p.top + .9 - middle) * Math.sqrt(Math.max(0, 1 - (h / out) ** 2)), near = ease(out, p.wide + .5, h) * ease(p.low - 1, p.low - .2, y); most = Math.max(most, (over - y) * near);
-    }
+    };
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) this.squares.get(a * 1000 + b)?.forEach(see);
+    this.own?.forEach(see);
     return most;
   }
 }
