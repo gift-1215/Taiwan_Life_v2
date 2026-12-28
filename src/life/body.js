@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import { food, holdAt } from './props.js';
 import { createAnimal } from '../critters/index.js';
+import { lapping } from '../critters/motion.js';
 
 export const { clamp, lerp, smoothstep } = THREE.MathUtils;
 export const TAU = Math.PI * 2, wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-const EATS = { macaque: { nibble: ['fruit', 'paws', 1.15] }, squirrel: { nibble: ['leaf', 'paws', 1.5] }, civet: { nibble: ['fig', 'paws', 1.1] }, bat: { feed: ['fig', [0, -.03, .46], 1.1] }, barbet: { peck: ['sprig', 'front', 1.5] } };
+const EATS = { macaque: { nibble: ['fruit', 'paws', 1.15] }, squirrel: { nibble: ['leaf', 'paws', 1.5] }, civet: { nibble: ['fig', 'paws', 1.1] }, bat: { feed: ['fig', [0, -.03, .46], 1.1] }, barbet: { peck: ['sprig', 'front', 1.5] }, pangolin: { forage: ['tongue', 'tongue'] } };
 
 export class Creature {
   constructor(id, index, { seed = 1, home = null } = {}) {
@@ -36,6 +37,7 @@ export class Creature {
   // What it eats is there to be seen: in the paws or at the mouth, while it is eating.
   handle() {
     const what = EATS[this.id]?.[this.act]; if (!what) { if (this.meal) this.meal.visible = false; return; } const kind = what[0] === 'sprig' && this.spot?.kind !== 'fig' ? 'berries' : what[0]; if (this.meal?.kind !== kind) { if (this.meal) this.model.remove(this.meal); this.meal = food(kind); this.meal.kind = kind; this.model.add(this.meal); }
+    if (kind === 'tongue') { const lap = lapping(this.t, this.T), out = lap > .55 ? .10 + .26 * Math.abs(Math.sin(this.t * 7.5)) : 0; this.meal.visible = out > 0; if (out) { const { rig } = this.animal.puppet; if (this.meal.parent !== rig.head) rig.head.add(this.meal); this.meal.position.copy(this.animal.body.nose); this.meal.position.y -= .03; this.meal.rotation.set(.35, .18 * Math.sin(this.t * 5), 0); this.meal.scale.set(1, 1, out); } return; }
     this.meal.visible = this.t > .5 && this.t < this.T - .4; if (this.meal.visible) holdAt(this.meal, this.model, this.animal.puppet.rig, what[1], this.scale / (what[2] ?? 1));
   }
 }

@@ -6,6 +6,9 @@ import * as THREE from 'three';
 const { clamp, lerp, smoothstep } = THREE.MathUtils, TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const ease = (t, a, b) => smoothstep(t, a, b), pulse = (t, a, b, c, d) => ease(t, a, b) * (1 - ease(t, c, d));
 const wrap = t => t - Math.floor(t);
+// Digging for ants goes in turns of so many seconds: scraping first, then a while with the snout in the hole. 0 scraping … 1 lapping.
+export const FORAGE = 5.2;
+export const lapping = (t, T) => pulse(wrap((t - .3) / FORAGE), .50, .60, .92, 1) * Math.min(ease(t, 0, .7), 1 - ease(t, T - .7, T));
 const X = new THREE.Vector3(1, 0, 0);
 
 export const chance = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -123,6 +126,15 @@ const quad = {
     p['body.x'] = .12 * d; p['body.py'] -= H * .06 * d; p['neck.x'] = c.digDown * d; p['head.x'] = c.digDown * .7 * d;
     for (const [leg, o] of [['fL', 0], ['fR', .5]]) { const u = wrap(c.t * 1.9 + o); p[`${leg}.z`] = H * (u < .55 ? lerp(.42, -.10, u / .55) : lerp(-.10, .42, ease(u, .55, 1))) * d; p[`${leg}.y`] = H * (u < .55 ? 0 : .30 * sin((u - .55) / .45 * Math.PI)) * d; p[`${leg}.p`] = (u < .55 ? .5 : -.3) * d; }
     p['body.pz'] = .02 * sin(c.t * 24) * d; p['chest.y'] = .07 * sin(c.t * 12) * d; p.lock = d;
+  },
+  // At an ants' nest: a spell of scraping with both front claws, then the snout goes into the hole and the long tongue works.
+  // `lapping` tells how far the snout is in.
+  forage(p, c) {
+    const d = Math.min(ease(c.t, 0, .7), 1 - ease(c.t, c.T - .7, c.T)), H = c.H, lap = lapping(c.t, c.T), dig = d * (1 - ease(lap, 0, .5)), sway = sin(c.t * 1.9 * TAU); stand(p, c);
+    p['body.x'] = .14 * d + .05 * lap; p['body.py'] -= H * (.07 * d + .05 * lap); p['body.pz'] = H * .05 * d + H * .10 * lap + .018 * sin(c.t * 24) * dig; p['chest.y'] = .10 * sway * dig; p['chest.z'] = .05 * sway * dig;
+    p['neck.x'] = (c.digDown - .10) * d + .16 * lap; p['head.x'] = (c.digDown * .5) * d + .10 * lap + .035 * sin(c.t * 15) * lap; p['head.y'] = .10 * sin(c.t * 2.6) * lap - .08 * sway * dig;
+    for (const [leg, o] of [['fL', 0], ['fR', .5]]) { const u = wrap(c.t * 1.9 + o), back = u < .5 ? ease(u, 0, .5) : 1 - ease(u, .5, 1); p[`${leg}.z`] = H * (lerp(.46, -.16, back) * dig + .20 * lap); p[`${leg}.y`] = H * (u < .5 ? .05 * sin(u * TAU) : .34 * sin((u - .5) * TAU)) * dig; p[`${leg}.p`] = (u < .5 ? .6 : -.4) * dig; }
+    p['tail1.x'] = -.06 * d; p['tail1.y'] = .06 * sway * dig; p.blink = Math.max(p.blink ?? 0, .35 * lap); p.lock = d;
   },
   // A boar ploughs: nose in the soil, short shoves forward and up.
   root(p, c) {

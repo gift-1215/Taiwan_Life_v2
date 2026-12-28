@@ -9,7 +9,8 @@ import { Walker, trailsFrom } from './walkers.js';
 import { Crab, Dolphin, Frog, Hatchling, Mudskipper, Trout, Turtle, Whale } from './water.js';
 import { Bat, IslandBird, Spoonbill } from './flight.js';
 import { Mouse, Spray, makeFly } from './spray.js';
-import { Nest, burrow } from './props.js';
+import { AntHole, Nest, burrow } from './props.js';
+import { lapping } from '../critters/motion.js';
 import { TAU } from './body.js';
 import { Company, gapOf, reach, strip } from './company.js';
 
@@ -25,7 +26,7 @@ const PERCHES = new Set(['rubtree', 'beetree', 'camphor', 'round', 'cherry', 'ko
 
 export class Crowd {
   constructor(plants, { seed = 7 } = {}) {
-    this.group = new THREE.Group(); this.spray = new Spray(); this.group.add(this.spray.group); this.plants = plants; this.random = randomFrom(seed * 911); this.time = 'day'; this.all = []; this.places = new Map(); this.homes = {}; this.birds = {}; this.focus = new THREE.Vector3(); this.visitAt = 14; this.clock = 0; this.fly2 = makeFly(); this.group.add(this.fly2); this.company = new Company(this);
+    this.group = new THREE.Group(); this.spray = new Spray(); this.group.add(this.spray.group); this.plants = plants; this.random = randomFrom(seed * 911); this.time = 'day'; this.all = []; this.places = new Map(); this.homes = {}; this.birds = {}; this.holes = new Map(); this.focus = new THREE.Vector3(); this.visitAt = 14; this.clock = 0; this.fly2 = makeFly(); this.group.add(this.fly2); this.company = new Company(this);
     // The feet rest on whatever is highest right above the stem.
     const top = new Map(), ray = new THREE.Raycaster(new THREE.Vector3(0, 40, 0), new THREE.Vector3(0, -1, 0)), height = kind => { if (!top.has(kind)) { const g = plantGeometry(kind, 1), hit = ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0]; top.set(kind, hit ? 40 - hit.distance : g.boundingBox.max.y); } return top.get(kind); };
     this.perches = plants.filter(p => PERCHES.has(p.kind)).map(p => ({ x: p.x, y: p.y + height(p.kind) * p.size - .03, z: p.z, region: p.region, rank: p.rank, kind: p.kind }));
@@ -96,6 +97,8 @@ export class Crowd {
     if (this.nest) { const { nest } = this; nest.update(dt); if (nest.stage === 'cover' && nest.t > 50) { nest.show('hatch'); const p = this.place('turtle-shore'); for (let i = 0; i < 6; i++) this.add(new Hatchling(i, p, nest.at, { seed: Math.floor(this.random() * 9999) })); } else if (nest.stage === 'hatch' && nest.t > 45 || nest.stage === 'dig' && nest.t > 40) this.clearNest(); }
     this.visitAt -= dt; if (this.visitAt < 0) { this.visitAt = 22 + this.random() * 26; this.sendVisitor(); }
     for (const c of this.all) if (c instanceof Walker) this.tend(c, dt);
+    for (const c of this.all) if (c.act === 'forage' && c.thing) { const hole = this.holes.get(c.thing) ?? this.holes.set(c.thing, new AntHole(c.thing)).get(c.thing); if (!hole.group.parent) this.group.add(hole.group); if (c.t > .6 && c.t < c.T - .5) hole.work(c, dt, lapping(c.t, c.T)); }
+    for (const hole of this.holes.values()) hole.update(dt);
     this.spray.update(dt);
   }
   visible(c, { eye, frustum, far = 190, subject = null }) {

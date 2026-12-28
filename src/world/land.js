@@ -139,7 +139,8 @@ export function makeLand() {
       const n = j * (nx + 1) + i; if (covered[j * nx + i] || above && above[n] > 0 && above[n + 1] > 0 && above[n + nx + 1] > 0 && above[n + nx + 2] > 0) return;
       const whole = shape.length === 4 && fields[k][n] > 0 && fields[k][n + 1] > 0 && fields[k][n + nx + 1] > 0 && fields[k][n + nx + 2] > 0; if (!whole) return lay(shape, n); const shore = k === 0 && land[n] < 12;
       const kind = p => { const [x, z] = p, key = Math.round(x * 6) * 8192 + Math.round(z * 6); let v = kinds.get(key); if (v === undefined) kinds.set(key, v = partAt(p) * 8 + (patch(x, z) > 0 ? 1 : 0) + (bank(x, z) > 0 ? 2 : 0) + (shore && sand(x, z) > 0 ? 4 : 0)); return v; }, [x, z] = shape[0], h = step / 2, first = kind(shape[0]), crossed = [shape[1], shape[2], shape[3], [x + h, z + h], [x + h, z], [x, z + h], [x + step, z + h], [x + h, z + step]].some(p => kind(p) !== first);
-      if (crossed) for (const piece of pieces(shape, 3)) lay(piece, n); else lay(shape, n);
+      // The slope of the beach is laid in small pieces everywhere, so that no hairline opens between large and small ones.
+      if (crossed || k === 0 && land[n] < 6.5) for (const piece of pieces(shape, 3)) lay(piece, n); else lay(shape, n);
     }, (p, q) => edges.push([p, q]));
     walls(edges, (x, z) => k === 0 && isSandy(x, z) ? null : [k === 0 ? SEA - 1.1 : k === 1 && isSandy(x, z) ? SEA - .6 : STEPS[k - 1] - .4, y, regionOf(x, z)]);
   }

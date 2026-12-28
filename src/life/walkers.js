@@ -4,6 +4,7 @@ import { world } from '../world/land.js';
 import { randomFrom } from '../world/geo.js';
 import { Creature, TAU, clamp, face, steer, wrapAngle } from './body.js';
 import { reach } from './company.js';
+import { AntHole } from './props.js';
 
 // Each habit is a list of steps. `go` finds a spot, `act` plays an action there. `show` names what a photograph
 // of it records. Weights say how often a habit is chosen; `when` limits it to a time of day.
@@ -12,7 +13,7 @@ const wander = (w = 5, show = 'walk') => ({ w: w * .55, steps: [{ go: 'any', sho
 const graze = (w = 4, show = 'graze') => ({ w, steps: [{ go: 'any', show: 'walk' }, stay('graze', [5, 8], show)] });
 const nap = (act, w = 1.6, more = {}) => ({ w, calm: true, steps: [{ go: 'any', wide: true, show: 'walk' }, stay(act, [12, 20], 'rest', more)] });
 const sip = (w = 1.8, show = 'drink') => ({ w, need: 'water', steps: [{ go: 'bank', show: 'walk' }, { turn: true }, stay('drink', [6, 9], show)] });
-const at = (kinds, gap, act, T, show, w, more = {}) => ({ w, need: kinds, steps: [{ go: 'beside', kinds, gap, show: 'walk', ...more.go }, { turn: true }, stay(act, T, show, more.act)] });
+const at = (kinds, gap, act, T, show, w, more = {}) => ({ w, need: kinds, steps: [{ go: 'beside', kinds, gap, show: 'walk', ...more.go }, { turn: true }, stay(act, T, show, { ...more.act, ...(more.go?.nose ? { nose: more.go.nose } : {}) })] });
 
 const HABITS = {
   muntjac: [wander(), graze(3, 'walk'), nap('sleep'), at(['camphor'], .95, 'rub', [5, 7], 'mark', 2, { go: { sides: [1.05, 1.7] } }), sip(2), { w: 1, steps: [stay('alert', [2, 3], 'walk'), { go: 'any', run: true, show: 'walk' }] }],
@@ -24,7 +25,7 @@ const HABITS = {
   leopardcat: [wander(4), nap('sleep'), { w: 1.4, steps: [stay('sit', [2.5, 3.5], 'walk'), stay('lick', [5, 7], 'walk')] }, { w: 2.6, steps: [{ go: 'any', creep: true, show: 'stalk' }, stay('sit', [1.6, 2.4], 'stalk')] }, { w: 1.8, hunt: true, steps: [{ go: 'any', show: 'walk' }, { prey: true, go: 'prey', creep: true, show: 'stalk' }, { turn: true }, stay('pounce', [2.2, 2.4], 'hunt', { spring: 1.5 }), stay('sit', [2, 3], 'walk')] }],
   civet: [wander(5), nap('sleep'), { w: 2.6, steps: [{ go: 'any', show: 'walk' }, stay('sniffUp', [4, 6], 'sniff')] }, at(['fig', 'berry'], .8, 'nibble', [7, 10], 'fruit', 2)],
   hare: [wander(5), nap('sleep'), { w: 2.4, steps: [{ go: 'any', show: 'walk' }, stay('groom', [5, 7], 'groom')] }, { w: 1.8, need: ['form'], steps: [{ go: 'inside', kinds: ['form'], show: 'walk' }, { turn: true }, stay('lie', [9, 14], 'shelter')] }, { w: 1.4, steps: [stay('alert', [1.6, 2.4], 'walk'), { go: 'any', run: true, show: 'walk' }] }],
-  pangolin: [wander(5), nap('curl', 1.8), at(['anthill'], .62, 'dig', [7, 10], 'dig', 2.6), at(['mound'], .2, 'dig', [6, 9], 'den', 1.8, { go: { mouth: true } }), { w: 1.4, steps: [stay('rear', [3, 4], 'walk')] }],
+  pangolin: [wander(5), nap('curl', 1.8), at(['anthill'], .62, 'forage', [13, 17], 'dig', 2.6, { go: { nose: AntHole.edge } }), at(['mound'], .2, 'dig', [6, 9], 'den', 1.8, { go: { mouth: true } }), { w: 1.4, steps: [stay('rear', [3, 4], 'walk')] }],
   marten: [wander(4), nap('lie', 1.2), { w: 3, steps: [{ go: 'any', show: 'walk' }, stay('sniffDown', [4, 6], 'track'), { go: 'any', show: 'walk', run: true }, stay('sniffDown', [3, 4], 'track')] }, { w: 2, steps: [{ go: 'any', show: 'walk' }, stay('rear', [3.4, 4.6], 'look')] }, { w: 2.4, need: 'friend', steps: [{ go: 'friend', run: true, show: 'chase' }, { go: 'any', run: true, show: 'chase' }, { go: 'any', run: true, show: 'chase' }] }],
   macaque: [wander(4), nap('sit', 2.4), { w: 3, steps: [{ go: 'any', show: 'walk' }, stay('nibble', [7, 10], 'fruit')] }, { w: 3.4, need: 'friend', steps: [{ go: 'friend', gap: .62, show: 'walk' }, { turn: 'friend' }, stay('pick', [10, 14], 'groom')] }, { w: 1.6, need: ['coralrock'], steps: [{ go: 'perch', kinds: ['coralrock'], show: 'walk' }, stay('sit', [8, 12], 'climb', { keep: true }), { go: 'down' }] }],
   squirrel: [wander(3), { w: 3, steps: [{ go: 'any', show: 'walk' }, stay('nibble', [7, 10], 'nibble')] }, { w: 5, steps: [{ go: 'trunk', show: 'walk' }, { turn: true }, { climb: true, show: 'climb' }, stay('alert', [2, 4], 'climb', { keep: true }), { glide: true, show: 'glide' }] }, { w: 1.6, steps: [{ go: 'trunk', show: 'walk' }, { turn: true }, { climb: true, show: 'climb' }, stay('sleep', [10, 15], 'rest', { keep: true }), { glide: true, show: 'glide' }] }],
@@ -58,7 +59,7 @@ export class Walker extends Creature {
     else if (step.go === 'bank') { const b = pick(() => place.bank(this.front * .62, random)); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; }
     else if (step.go === 'mud') { const m = place.mud, b = m && pick(() => ({ x: m.x + (random() - .5) * m.rx * .7, z: m.z + (random() - .5) * m.rz * .6 })); if (!b) { give(); return; } this.goal = b; }
     else if (step.go === 'inside') { const t = place.thing(...step.kinds)[0], b = t && pick(() => ({ x: t.x + Math.sin(t.turn) * .12, z: t.z + Math.cos(t.turn) * .12, heading: t.turn })); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; }
-    else if (step.go === 'beside') { const list = place.thing(...step.kinds), b = pick(() => { const thing = list[Math.floor(random() * list.length)]; if (!thing) return null; if (!step.mouth) { const way = random() < .5 ? 1 : -1, s = place.beside(thing, this.front * step.gap, random, step.sides ? { sides: step.sides.map(a => a * way) } : {}); return s && { ...s, thing }; } const a = thing.turn, d = 1.28 * thing.size + this.front * .92, x = thing.x + Math.sin(a) * d, z = thing.z + Math.cos(a) * d; return { x, z, heading: Math.atan2(thing.x - x, thing.z - z), thing }; }); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; this.thing = b.thing; }
+    else if (step.go === 'beside') { const list = place.thing(...step.kinds), b = pick(() => { const thing = list[Math.floor(random() * list.length)]; if (!thing) return null; if (!step.mouth) { const way = random() < .5 ? 1 : -1, s = place.beside(thing, step.nose ? step.nose * thing.size + this.front * .885 + .12 - thing.r : this.front * step.gap, random, step.sides ? { sides: step.sides.map(a => a * way) } : {}); return s && { ...s, thing }; } const a = thing.turn, d = 1.22 * thing.size + this.front * .885, x = thing.x + Math.sin(a) * d, z = thing.z + Math.cos(a) * d; return { x, z, heading: Math.atan2(thing.x - x, thing.z - z), thing }; }); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; this.thing = b.thing; }
     else if (step.go === 'friend') { const f = this.friend(); if (!f || !step.gap && f.still) { give(); return; } this.mate = f; const side = random() < .5 ? 1.57 : -1.57, d = f.radius * .92 + (step.gap ? this.front * .96 + .02 : 1.1 + this.radius), at = [side, -side].map(way => ({ x: f.at.x + Math.sin(f.heading + way) * d, z: f.at.z + Math.cos(f.heading + way) * d })).find(({ x, z }) => place.open(x, z, .3, .8)); if (!at) { give(); return; } this.goal = at; if (step.gap) { this.flank = Math.sign(wrapAngle(Math.atan2(at.x - f.at.x, at.z - f.at.z) - f.heading)) || 1; f.hush = 2; f.calm = this.crowd.clock + 60; } }
     else if (step.go === 'perch') { const list = place.thing(...step.kinds).filter(t => TOP[t.kind] * t.size < 3 && !(this.crowd?.all ?? []).some(o => o !== this && (o.perched || o.free === true) && Math.hypot((o.free === true ? o.next ?? o.spot ?? o.at : o.at).x - t.x, (o.free === true ? o.next ?? o.spot ?? o.at : o.at).z - t.z) < t.r * .8 + o.radius || o !== this && o.thing === t && (o.perched || o.leap || o.step?.go === 'perch' || o.step?.go === 'down'))), thing = list[Math.floor(random() * list.length)], b = thing && pick(() => place.beside(thing, this.front * .7, random, { sides: [-1.2, 1.2] })); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; this.thing = thing; this.leap = { up: true }; }
     else if (step.go === 'down') { this.leap = { up: false, ready: true }; }
@@ -66,10 +67,14 @@ export class Walker extends Creature {
     else if (step.go === 'trunk') { const trees = place.thing('cypress').filter(t => !(this.crowd?.all ?? []).some(o => o !== this && (o.aloft?.thing === t || o.thing === t && o.step?.go === 'trunk'))), thing = trees[Math.floor(random() * trees.length)], b = thing && pick(() => place.beside(thing, this.front * .8, random, { sides: [-.9, .9] })); if (!b) { give(); return; } this.goal = b; this.goalHeading = b.heading; this.thing = thing; }
     if (this.goal && step.go !== 'prey') this.claim = { x: this.goal.x, z: this.goal.z };
     if (step.act === 'pick' && !this.mate) { give(); return; }
+    // At an ants' nest everything depends on where the snout is: too close or too far, and it comes back another time.
+    if (step.act && step.nose) { const { x, z } = this.thing ?? this.at, far = Math.hypot(x - this.at.x, z - this.at.z) - this.reachFor(step), off = Math.abs(wrapAngle(Math.atan2(x - this.at.x, z - this.at.z) - this.heading)); if (!this.thing || Math.abs(far) > .30 || off > .22) { give(); return; } }
     if (step.act) this.still = ['sleep', 'lie', 'curl', 'wallow', 'nibble', 'pick', 'reachUp'].includes(step.act);
     if (step.act) { const [a, b] = step.T; this.restart(step.act, (a + random() * (b - a)) * (step.act === 'stand' || step.spring ? 1 : 1.2), {}); if (step.spring) this.spring = { from: this.at.clone(), far: step.spring }; }
     if (step.show) this.tell(step.show);
   }
+  // Where to stand so that the snout is just at the hole.
+  reachFor(step) { return step.nose * this.thing.size + this.front * .885; }
   // Walk, trot or bound, whichever suits the speed.
   stride(creep) {
     const { traits, gait } = this, stroll = traits.stroll ?? 'walk';
@@ -80,7 +85,7 @@ export class Walker extends Creature {
     const { step } = this; this.since += dt; let { at } = this;
     // Getting nowhere, whatever the reason: close enough counts as there; otherwise it stands still for a moment and thinks of something else. On a trail there is nowhere else to go, so it squeezes past.
     if (this.lost(dt, (this.goal || this.path) && !(this.hush > 0))) {
-      if (this.path) this.passing = 2.5; else if (step.go !== 'any' && step.go !== 'prey' && this.goal && Math.hypot(this.goal.x - at.x, this.goal.z - at.z) < this.front * .8 + .3) { this.goal.x = at.x; this.goal.z = at.z; }
+      if (this.path) this.passing = 2.5; else if (step.go !== 'any' && step.go !== 'prey' && !step.nose && this.goal && Math.hypot(this.goal.x - at.x, this.goal.z - at.z) < this.front * .8 + .3) { this.goal.x = at.x; this.goal.z = at.z; }
       else if (this.goal && !(this.leap?.t !== undefined)) { this.leap = null; this.goal = null; this.steps = []; this.step = stay('stand', [.6, 1.6], 'walk'); this.restart('stand', .6 + this.random() * 1.2); this.tell('walk'); this.claim = null; this.speed = 0; this.settle(dt, near); return; }
     }
     if (this.path) { this.travel(dt); this.settle(dt, near); return; }
@@ -99,6 +104,8 @@ export class Walker extends Creature {
     } else {
       this.speed = Math.max(0, this.speed - dt * this.gait.walk * 3); this.turn *= Math.max(0, 1 - dt * 6);
       if (this.speed > 0) { at.x += Math.sin(this.heading) * this.speed * dt; at.z += Math.cos(this.heading) * this.speed * dt; }
+      // A last small step brings the snout to the hole.
+      if (step.nose && this.thing) { const dx = this.thing.x - at.x, dz = this.thing.z - at.z, l = Math.hypot(dx, dz), gap = clamp((l - this.reachFor(step)) * dt * 2.6, -.10 * dt, .30 * dt); at.x += dx / l * gap; at.z += dz / l * gap; this.heading = wrapAngle(this.heading + clamp(wrapAngle(Math.atan2(dx, dz) - this.heading), -dt * .5, dt * .5)); }
       // The leap on to prey carries the cat forward while it is in the air.
       if (this.spring) { const k = clamp((this.t - .48) / .42, 0, 1); at.x = this.spring.from.x + Math.sin(this.heading) * this.spring.far * k; at.z = this.spring.from.z + Math.cos(this.heading) * this.spring.far * k; this.lift = Math.sin(k * Math.PI) * .55; if (k >= 1) { this.spring = null; this.lift = 0; } }
       if (!step.keep) at.y = this.rest(dt);

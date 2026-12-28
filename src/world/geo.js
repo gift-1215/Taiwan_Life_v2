@@ -110,9 +110,16 @@ function coastDistance(x, z) {
   for (const [ax, az, dx, dz] of pieces) if ((az > z) !== (az + dz > z) && x < ax + dx * (z - az) / dz) inside = !inside;
   return inside ? best : -best;
 }
+// Where 大甲溪 meets the Strait the coast opens like a funnel, and the sea reaches a little way up the river.
+const MOUTH = [[-78.4, 53, 1.2], [-76, 57.5, 2.6], [-74.2, 61, 5.0], [-73.4, 65, 9.5]];
+function inlet(land, x, z) {
+  if (x < -98 || x > -50 || z < 44 || z > 82) return land; let open = 99;
+  for (let i = 0; i < MOUTH.length - 1; i++) { const [ax, az, ra] = MOUTH[i], [bx, bz, rb] = MOUTH[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); open = Math.min(open, Math.hypot(x - ax - dx * t, z - az - dz * t) - mix(ra, rb, t)); }
+  const h = Math.max(0, 6 - Math.abs(land - open)) / 6; return Math.min(land, open) - h * h * 1.5;
+}
 // Distance to the sea, positive on land.
 export function landDistance(x, z) {
-  let best = near(mainland, x, z, 26) ? coastDistance(x, z) : -26;
+  let best = near(mainland, x, z, 26) ? inlet(coastDistance(x, z), x, z) : -26;
   for (const isle of isles) if (near(isle, x, z, 26)) best = Math.max(best, polygonDistance(isle.polygon, x, z));
   return best;
 }
@@ -161,6 +168,8 @@ export function terraces() {
   return grid = { x0, z0, nx, nz, step: GRID, land, fields };
 }
 const sampled = (f, x, z) => { const { x0, z0, nx, nz } = grid, u = clamp((x - x0) / GRID, 0, nx - .001), v = clamp((z - z0) / GRID, 0, nz - .001), i = Math.floor(u), j = Math.floor(v), n = j * (nx + 1) + i; return mix(mix(f[n], f[n + 1], u - i), mix(f[n + nx + 1], f[n + nx + 2], u - i), v - j); };
+// The coast exactly as the ground is drawn.
+export function drawnCoast(x, z) { const { fields, x0, z0, nx, nz } = terraces(); return x > x0 && z > z0 && x < x0 + nx * GRID && z < z0 + nz * GRID ? sampled(fields[0], x, z) : landDistance(x, z); }
 export function stepAt(x, z) {
   const { fields } = terraces();
   if (sampled(fields[0], x, z) <= 0) return -1;
@@ -179,7 +188,9 @@ export const REACH = { x0: -252, x1: 252, z0: -150, z1: 142 };
 
 // 大甲溪: from the salmon's valley down the terraces to the Strait. [x, z, half width]
 const salmon = SITES['spring-creek'];
-export const RIVER = [[salmon.x - 1, salmon.z + 9, 1.9],[salmon.x + 2, salmon.z + 16, 1.9],[-93, -9, 2.0],[-88, 1, 2.1],[-84, 9, 2.2],[-86, 18, 2.3],[-83, 27, 2.4],[-79, 36, 2.6],[-80, 46, 2.8],[-76, 55, 3.1],[-73, 63, 3.6],[-71, 72, 4.4]];
+const COURSE = [[salmon.x - 1, salmon.z + 9, 1.9],[salmon.x + 2, salmon.z + 16, 1.9],[-93, -9, 2.0],[-88, 1, 2.1],[-84, 9, 2.2],[-86, 18, 2.3],[-83, 27, 2.4],[-79, 36, 2.6],[-80, 46, 2.8],[-78, 54, 3.0],[-74, 61, 3.4],[-72.6, 68, 6.4]];
+// One soft line through those points.
+export const RIVER = COURSE.slice(0, -1).flatMap((b, i) => { const a = COURSE[Math.max(0, i - 1)], c = COURSE[i + 1], d = COURSE[Math.min(COURSE.length - 1, i + 2)]; return Array.from({ length: 5 }, (_, n) => { const t = n / 5; return [0, 1, 2].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3)); }); }).concat([COURSE.at(-1)]);
 export function riverDistance(x, z) {
   let best = 99; if (x < -120 || x > -50 || z < -40) return best;
   for (let i = 0; i < RIVER.length - 1; i++) { const [ax, az, ra] = RIVER[i], [bx, bz, rb] = RIVER[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - mix(ra, rb, t)); }
@@ -208,7 +219,12 @@ export function siteFloor(site, x, z) {
 }
 // The turtles' cove is one long slope of sand from the trees down to the water in front.
 export const beachAt = (site, lx, lz) => mix(SEA - .55, site.floor + .5, smooth(-lz - (lx / site.rx) ** 2 * 5 + Math.sin(lx * .5) * .25, -11.0, 4.5));
-export const shoreHeight = (land, x, z) => isSandy(x, z) ? Math.min(STEPS[0], SEA + .05 + land * .24) : STEPS[0];
+// The river lies in a shallow bed through the beach and comes down to the level of the sea before it gets there.
+export const riverLevel = z => mix(STEPS[0] + .02, SEA + .08, smooth(z, 43, 57));
+export function shoreHeight(land, x, z) {
+  const y = isSandy(x, z) ? Math.min(STEPS[0], SEA + .05 + land * .24) : STEPS[0]; if (x < -96 || x > -52 || z < 40 || z > 80) return y;
+  const d = riverDistance(x, z); return d > 2.4 ? y : Math.min(y, mix(y, Math.max(riverLevel(z) - .12, land > 0 ? SEA + .035 : -9), smooth(-d, -1.9, .35)));
+}
 
 // The open ground, without homes' own floors or trails.
 export function openGround(x, z) {

@@ -125,7 +125,7 @@ export class IslandScene {
     if (was !== this.following && !quiet) this.callbacks.onFollow?.();
   }
   // Close enough that the animal, in the pose it is in, takes up a little over half of the frame.
-  portraitZoom(c) { const { close: fov } = lens(2.4, this.camera.aspect), o = shapeOf(c, this.clock), wings = c.airborne ? c.animal.body.box.max.x * 2 * c.scale : 0, across = Math.max(o.wide, wings * (c.id === 'bat' ? .6 : .8)), long = Math.max(o.long * .80 + across * .22, across * .92), tall = Math.max(o.tall * 1.06, wings * .55), pxAtOne = this.height / (2 * Math.tan(fov / 2)), d = Math.max(long * pxAtOne / (this.photoFrame.width * .62), tall * pxAtOne / (this.photoFrame.height * .62), 3.8); return clamp(62 / d, .5, 16); }
+  portraitZoom(c) { const { close: fov } = lens(2.4, this.camera.aspect), o = shapeOf(c, this.clock), wings = c.airborne ? c.animal.body.box.max.x * 2 * c.scale : 0, across = Math.max(o.wide, wings * (c.id === 'bat' ? .6 : .8)), long = Math.max(o.long * .80 + across * .22, across * .92), tall = Math.max(o.tall * 1.06, wings * .55), pxAtOne = this.height / (2 * Math.tan(fov / 2)), d = (c.act === 'forage' ? 1.12 : 1) * Math.max(long * pxAtOne / (this.photoFrame.width * .62), tall * pxAtOne / (this.photoFrame.height * .62), 3.8); return clamp(62 / d, .5, 16); }
   // Picks the side that shows the face, with nothing in the way.
   aim(c, first = false) {
     const target = this.focusOf(c, tmp).clone(), o = shapeOf(c, this.clock), some = o.points.filter((_, i) => i % 18 === 7), scene = this.around(c); let best = this.wantYaw, least = Infinity; const d = 62 / this.wantZoom, eye = new THREE.Vector3(), lead = c.speed > .3 && !c.airborne ? new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading)).multiplyScalar(Math.min(2.4, c.speed * 1.1)) : null;
@@ -146,8 +146,8 @@ export class IslandScene {
     this.wantYaw = this.yaw + wrap(best - this.yaw); this.aimCost = least;
   }
   // What can get between the camera and an animal: plants, rocks and whoever else is about.
-  around(c) { const n = this.plantsNear; if (!n || Math.hypot(n.x - c.at.x, n.z - c.at.z) > 3 || n.growth !== world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0]) this.plantsNear = { x: c.at.x, z: c.at.z, growth: world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0], list: plantsAround(this.plants, c.at.x, c.at.z, { small: c.height < .6 }) }; return { plants: this.plantsNear.list, others: this.crowd.all.filter(o => o !== c && !o.gone && !o.shy && Math.hypot(o.at.x - c.at.x, o.at.z - c.at.z) < 24), self: c, ground: !c.wet, using: ['reachUp', 'rub', 'climb', 'dig', 'sleep'].includes(c.act) && c.thing || c.act === 'pick' && c.mate || null }; }
-  focusOf(c, out) { const o = shapeOf(c, this.clock); return out.set(c.at.x + (o.x - c.at.x) * .7, o.y + (c.at.y + c.lift - o.lift), c.at.z + (o.z - c.at.z) * .7); }
+  around(c) { const n = this.plantsNear; if (!n || Math.hypot(n.x - c.at.x, n.z - c.at.z) > 3 || n.growth !== world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0]) this.plantsNear = { x: c.at.x, z: c.at.z, growth: world.growth.value[SITES[c.place?.id ?? 'foothill']?.region ?? 0], list: plantsAround(this.plants, c.at.x, c.at.z, { small: c.height < .6 }) }; return { plants: this.plantsNear.list, others: this.crowd.all.filter(o => o !== c && !o.gone && !o.shy && Math.hypot(o.at.x - c.at.x, o.at.z - c.at.z) < 24), self: c, ground: !c.wet, using: ['reachUp', 'rub', 'climb', 'dig', 'forage', 'sleep'].includes(c.act) && c.thing || c.act === 'pick' && c.mate || null }; }
+  focusOf(c, out) { const o = shapeOf(c, this.clock), on = c.act === 'forage' ? .62 : 0; return out.set(c.at.x + (o.x - c.at.x) * .7 + Math.sin(c.heading) * on, o.y + (c.at.y + c.lift - o.lift), c.at.z + (o.z - c.at.z) * .7 + Math.cos(c.heading) * on); } // What it is digging at belongs in the picture.
   changeZoom(multiplier, at = null) {
     const before = this.wantZoom; this.wantZoom = clamp(before * multiplier, this.mode === 'photo' ? .6 : ZOOM[0], this.mode === 'photo' ? 17 : ZOOM[1]); if (this.following) this.ownZoom = true; if (!at || this.following) return;
     // What is under the fingers stays there.
@@ -241,7 +241,7 @@ export class IslandScene {
       if (this.clock > (this.aimed ?? 0) || !this.held && this.clock > (this.turned ?? -9) + 2.2 && this.clock > (this.lookedAt ?? 0) + .7 && this.covered(c)) { this.lookedAt = this.clock; this.aimed = this.clock + 1.6; this.aim(c); if (!this.ownZoom) { const z = this.portraitZoom(c); if (z / this.wantZoom > 1.2 || z / this.wantZoom < .86) this.wantZoom = z; } } }
     else {
       const b = this.beside && this.crowd.byKey(this.beside.key); if (b && this.clock < this.beside.until) this.goal = { x: b.at.x, z: b.at.z + 1 }; else this.beside = null;
-      if (this.goal) { const k = toward(dt, 3.4); this.at.x = lerp(this.at.x, this.goal.x, k); this.at.z = lerp(this.at.z, this.goal.z, k); if (!this.beside && Math.hypot(this.goal.x - this.at.x, this.goal.z - this.at.z) < .05) this.goal = null; }
+      if (this.goal) { const k = toward(dt, 3.4), { x } = this.goal, z = this.goal.z + (this.lookHeight() - .8 - Math.max(SEA, groundAt(x, this.goal.z))) / Math.tan(this.tiltNow); this.at.x = lerp(this.at.x, x, k); this.at.z = lerp(this.at.z, z, k); if (!this.beside && Math.hypot(x - this.at.x, z - this.at.z) < .05 && Math.abs(this.lookHeight() - this.at.y) < .05) this.goal = null; }
       else {
         if (Math.abs(this.glide.x) + Math.abs(this.glide.z) > 4) { const { along } = this; this.pan(this.glide.x * dt, this.glide.z * dt); this.along = along; const drag = Math.exp(-dt * 3.1); this.glide.x *= drag; this.glide.z *= drag; } else this.glide.x = this.glide.z = 0;
         // Sweeping along the island, the view drifts in or out to the homes it passes.
@@ -249,15 +249,28 @@ export class IslandScene {
       }
       y = this.lookHeight();
     }
-    this.at.y = lerp(this.at.y, y, toward(dt, c ? 7 : 3)); const swing = (this.wantYaw - this.yaw) * toward(dt, c ? 3.0 : 5), most = c && this.clock > (this.met ?? 0) + 1.5 ? 1.25 * dt : c ? 9 : 2.2 * dt; this.yaw += clamp(swing, -most, most); const s = this.wantedShift(), k = toward(dt, 6); this.shift.x = lerp(this.shift.x, s.x, k); this.shift.y = lerp(this.shift.y, s.y, k);
+    if (c) this.at.y = lerp(this.at.y, y, toward(dt, 7));
+    else {
+      // Where the land rises or falls, the camera slides along its own line of sight. What is in the middle of the picture stays there,
+      // and the coast and the sky beyond it keep still, instead of the whole view bobbing up and down with every terrace.
+      const sought = !!this.goal, rise = (y - this.at.y) * toward(dt, this.goal ? 3.4 : this.held || this.glide.x || this.glide.z ? .8 : 1.6), back = rise / Math.tan(this.tiltNow); this.at.y += rise; if (!sought) { this.at.x += Math.sin(this.yaw) * back; this.at.z += Math.cos(this.yaw) * back; }
+    }
+    const swing = (this.wantYaw - this.yaw) * toward(dt, c ? 3.0 : 5), most = c && this.clock > (this.met ?? 0) + 1.5 ? 1.25 * dt : c ? 9 : 2.2 * dt; this.yaw += clamp(swing, -most, most); const s = this.wantedShift(), k = toward(dt, 6); this.shift.x = lerp(this.shift.x, s.x, k); this.shift.y = lerp(this.shift.y, s.y, k);
   }
-  lookHeight() { const { x, z } = this.at; let sum = 0; for (const [a, b] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) sum += Math.max(SEA, groundAt(x + a, z + b)); return sum / 5 + .8; }
+  // The height of the land in view, evened out over some distance.
+  lookHeight() { const { x, z } = this.goal ?? this.at; let sum = 0; for (const [a, b] of AROUND) sum += Math.max(SEA, groundAt(x + a, z + b)); return sum / AROUND.length + .8; }
   place() {
     const l = lens(this.zoom, this.camera.aspect), c = this.following && this.crowd.byKey(this.following); // Changing over from one lens to the other keeps everything the same size on the screen.
     this.long = lerp(this.long ?? 1, c ? 0 : 1, .09); this.fov = lerp(l.close, l.fov, this.long); this.distance = lerp(62 / this.zoom, l.distance * Math.tan(l.fov / 2) / Math.tan(l.close / 2), this.long) * Math.tan(l.close / 2) / Math.tan(this.fov / 2); let tilt = c ? (this.pitch ?? LOW) + this.lean : l.tilt;
     // Only a portrait looks further down to see over a cliff. The view of the land keeps its angle: homes are laid out so that nothing stands in front of them.
     if (c && (this.frame % 2 || !this.needTilt)) this.needTilt = clearTilt(this.at, summits, LOW, this.yaw, Math.min(46, this.distance), 1.25, .5); if (c) tilt = Math.max(tilt, this.needTilt); else this.needTilt = 0; this.tiltNow = lerp(this.tiltNow, tilt, !c ? .10 : this.needTilt > this.tiltNow + .01 ? .24 : .06);
-    const { camera, distance: d, yaw } = this, t = this.tiltNow; camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * d, this.at.y + Math.sin(t) * d, this.at.z + Math.cos(yaw) * Math.cos(t) * d); const floor = surfaceAt(camera.position.x, camera.position.z) + .6; if (camera.position.y < floor) camera.position.y = floor;
+    const { camera, distance: d, yaw } = this, t = this.tiltNow; camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * d, this.at.y + Math.sin(t) * d, this.at.z + Math.cos(yaw) * Math.cos(t) * d); const floor = surfaceAt(camera.position.x, camera.position.z) + .6;
+    if (c) { if (camera.position.y < floor) camera.position.y = floor; this.back = 0; }
+    else {
+      // Close to a summit it backs away along the same line, and never tips up.
+      let far = 0; for (let i = 0; i < 24 && this.at.y + Math.sin(t) * (d + far) < surfaceAt(this.at.x + Math.sin(yaw) * Math.cos(t) * (d + far), this.at.z + Math.cos(yaw) * Math.cos(t) * (d + far)) + .8; i++) far += 1.5;
+      this.back = lerp(this.back ?? 0, far, .10); if (this.back > .01) camera.position.set(this.at.x + Math.sin(yaw) * Math.cos(t) * (d + this.back), this.at.y + Math.sin(t) * (d + this.back), this.at.z + Math.cos(yaw) * Math.cos(t) * (d + this.back));
+    }
     // Round and over the crowns, never through them.
     const need = c && this.canopy ? this.canopy.rise(camera.position.x, camera.position.y, camera.position.z) : 0; this.over = lerp(this.over ?? 0, need, need > (this.over ?? 0) ? .30 : .10); camera.position.y += this.over; camera.lookAt(this.at); nearLens.value = c ? .7 : 1.4;
     camera.fov = this.fov / RAD; camera.near = Math.max(.12, d * .02); camera.setViewOffset(this.width, this.height, -this.shift.x, -this.shift.y, this.width, this.height); camera.updateMatrixWorld(); this.sky.position.copy(camera.position); this.world.fog.near = 150 + d; this.world.fog.far = 520 + d * 2;
@@ -274,7 +287,7 @@ export class IslandScene {
       callbacks.onLitterPositions?.([...this.debris.values()].filter(e => !e.going).map(e => ({ id: e.id, style: e.style, point: this.project(tmp.copy(e.model.position).add(up(.9))) }))); callbacks.onBottlePosition?.(this.bottle ? this.project(tmp.copy(this.bottle.position).add(up(1.4))) : null);
       callbacks.onChoicePositions?.(this.choices.map(id => { const s = SITES[id]; return { id, point: this.shade && id === this.nextId ? this.project(tmp.set(this.shade.group.position.x, this.shade.top, this.shade.group.position.z)) : this.project(tmp.set(s.x, s.floor + 4, s.z)) }; }));
       const a = this.arrival && this.clock < this.arrival.until ? this.crowd.byKey(this.arrival.key) : null; callbacks.onArrivalPosition?.(this.arrival?.key, a ? this.project(head(a)) : null);
-      callbacks.onView?.(this.at);
+      const down = (this.at.y - .8 - Math.max(SEA, groundAt(this.at.x, this.at.z))) / Math.tan(this.tiltNow); callbacks.onView?.({ x: this.at.x - Math.sin(this.yaw) * down, z: this.at.z - Math.cos(this.yaw) * down });
     } else { const subject = this.framedWildlife(); callbacks.onFramedWildlife?.(subject, subject ? this.framing(subject) : null); }
   }
 
@@ -313,4 +326,4 @@ export class IslandScene {
 const summits = (x, z) => surfaceAt(x, z, .97);
 // How far a sweep goes: to just past the last home at either end.
 const SHORE = [Math.min(...HABITATS.map(({ id }) => SITES[id].x)) - 4, Math.max(...HABITATS.map(({ id }) => SITES[id].x)) + 4];
-const LOW = .30, MIDDLE = .56, HIGH = .82, RAD = Math.PI / 180, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmp4 = new THREE.Vector3(), ndc = new THREE.Vector2(), matrix = new THREE.Matrix4(), upward = new THREE.Vector3(), up = h => upward.set(0, h, 0);
+const AROUND = [[0, 0], ...[4, 9, 14].flatMap((r, k) => Array.from({ length: 6 }, (_, i) => [Math.cos(i * 1.047 + k * .5) * r, Math.sin(i * 1.047 + k * .5) * r]))], LOW = .30, MIDDLE = .56, HIGH = .82, RAD = Math.PI / 180, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmp4 = new THREE.Vector3(), ndc = new THREE.Vector2(), matrix = new THREE.Matrix4(), upward = new THREE.Vector3(), up = h => upward.set(0, h, 0);
