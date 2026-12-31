@@ -188,3 +188,13 @@ test('認得出 LINE 和其他 App 的內建瀏覽器', () => {
 test('資料庫規則和程式寫的欄位一致', () => {
   const rules = readFileSync('firebase/firestore.rules', 'utf8'), fields = [...rules.match(/hasOnly\(\[(.*?)\]/)[1].matchAll(/'(\w+)'/g)].map(([, name]) => name); assert.deepEqual(fields.sort(), [...Object.keys(pack(newGame(NOW))), 'revision', 'savedAt'].sort());
 });
+
+test('更新前就開著的網頁：登入檔案已經換掉，就換成新版再登入，不會一直失敗', async () => {
+  const phone = device(server()).use(), asks = [], make = renew => new CloudSave({ state: phone.state, changed() {}, adopt() {}, bring: async () => { throw new TypeError('Importing a module script failed.'); }, renew: async anyway => { asks.push(anyway); return renew(anyway); } });
+  const settled = promise => Promise.race([promise.then(() => 'done', () => 'failed'), new Promise(resolve => setTimeout(resolve, 20, 'waiting'))]);
+  const old = make(() => true); assert.equal(await settled(old.load(true)), 'waiting', 'the page is about to load again'); assert.equal(old.problem, ''); assert.deepEqual(asks.splice(0), [false]);
+  // The same version is online: the player is told, and asking once more loads the page again.
+  const same = make(anyway => anyway); assert.equal(await settled(same.load(true)), 'failed'); assert.match(same.problem, /再試一次/); assert.equal(await settled(same.load(true)), 'waiting'); assert.deepEqual(asks.splice(0), [false, true]);
+  // Nobody asked, or there is no network: the game goes on.
+  const quiet = make(() => true); assert.equal(await settled(quiet.load()), 'failed'); navigator.onLine = false; assert.equal(await settled(quiet.load(true)), 'failed'); assert.match(quiet.problem, /沒有網路/); assert.deepEqual(asks, []);
+});

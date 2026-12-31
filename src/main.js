@@ -462,13 +462,22 @@ async function adoptSave(next, done) {
   for (const [key, photo] of Object.entries(state.photos)) if (next.photos[key]?.takenAt !== photo.takenAt) await pictures.drop(key); for (const [id, pair] of Object.entries(state.pairs)) if (next.pairs[id]?.takenAt !== pair.takenAt) await pictures.drop(`pair:${id}`);
   try { sessionStorage.setItem('taiwan-life-moved', '1'); } catch { /* only a message */ } location.reload();
 }
-const cloud = cloudPossible() ? new CloudSave({ state, adopt: adoptSave, keep: save, holds: () => !elsewhere(), changed: () => { if (activeModal === 'cloud') showCloud(); else if (activeModal === 'settings') refocused(openSettings); select('cloud-said').textContent = ['cloud', 'settings'].includes(activeModal) ? cloudStatus(cloud) : ''; }, tell: words => toast(words, 'cloud', 7000) }) : null;
+// Loads the page again when another version is online than the one running here, and comes back to the sign-in window. Not twice in a minute, and never when the island could not be saved.
+const RENEWED_KEY = 'taiwan-life-renewed';
+async function renewPage(anyway) {
+  if (Date.now() - Number(sessionStorage.getItem(RENEWED_KEY) ?? 0) < 60_000) return false;
+  const page = await fetch(location.pathname, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (!page.ok) return false;
+  if (!anyway && (await page.text()).includes(new URL(import.meta.url).pathname.split('/').pop())) return false;
+  if (replacingStorage) return false; if (!elsewhere()) { save(); if (!saving) return false; }
+  sessionStorage.setItem(RENEWED_KEY, Date.now()); sessionStorage.setItem('taiwan-life-signing-in', '1'); location.reload(); return true;
+}
+const cloud = cloudPossible() ? new CloudSave({ state, adopt: adoptSave, keep: save, holds: () => !elsewhere(), changed: () => { if (activeModal === 'cloud') showCloud(); else if (activeModal === 'settings') refocused(openSettings); select('cloud-said').textContent = ['cloud', 'settings'].includes(activeModal) ? cloudStatus(cloud) : ''; }, tell: words => toast(words, 'cloud', 7000), renew: renewPage }) : null;
 let asked = null; // The question comes up by itself once; after that it waits in the settings.
 // Draws a window again without taking a keyboard or a screen reader back to its beginning.
 function refocused(draw) { const { action, id } = document.activeElement?.dataset ?? {}; draw(); if (action) select('modal-root').querySelector(`[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}:not([disabled])`)?.focus({ preventScroll: true }); }
 const showCloud = () => refocused(() => openModal(cloud.choice ? '接著玩哪一座島？' : '雲端存檔', cloudPanel(cloud, restoredCount(state)), 'cloud'));
 async function clearAndLeave() { openModal('登出', leavePanel('', true), 'cloud-leave'); if (!await cloud.signOutAndClear() && activeModal === 'cloud-leave') { if (cloud.choice) openCloud(); else openModal('登出', leavePanel('還沒登出，也還沒清除：最後的進度存不到雲端。請連上網路再試一次。'), 'cloud-leave'); } }
-function openCloud() { cloud.problem = ''; showCloud(); if (!cloud.ready) cloud.load().catch(() => {}); }
+function openCloud() { cloud.problem = ''; showCloud(); if (!cloud.ready) cloud.load(true).catch(() => {}); }
 // The camera, already following one animal of this kind when there is one to follow.
 function photograph(id) { if (activeModal) closeModal(); closeMap(); if (tab !== 'photo') setTab('photo'); const key = scene?.nearestSubject(id); if (key) scene.follow(key); }
 
@@ -567,6 +576,7 @@ const callbacks = {
   else if (timeAway > 5 * 60_000 && offline > 0n) { const hours = Math.floor(timeAway / 3_600_000), minutes = Math.floor(timeAway / 60_000) % 60; openModal('歡迎回來', `<p class="species-fact">你離開了${hours ? ` ${hours} 小時` : ''}${minutes || !hours ? ` ${minutes} 分鐘` : ''}，島上的動植物都好好的。</p><p class="returned">${sticker('leaf')} 生命力 +${formatAmount(offline)}</p><button class="button primary full" data-action="dismiss">回到島上</button>`, 'welcome'); }
   state.birdNews = false; if (returned.printed) printed(returned.printed); if (returned.passage) announcePassage(returned.passage);
   try { if (sessionStorage.getItem('taiwan-life-moved')) { sessionStorage.removeItem('taiwan-life-moved'); toast('接上雲端的進度了。', 'cloud', 5000); } } catch { /* only a message */ } cloud?.resume();
+  try { if (sessionStorage.getItem('taiwan-life-signing-in')) { sessionStorage.removeItem('taiwan-life-signing-in'); if (cloud && !activeModal) openCloud(); } } catch { /* the player opens it again */ }
   setInterval(() => { if (document.hidden || replacingStorage) return; if (elsewhere()) { if (!steppedBack) { steppedBack = true; audio.stop(); toast('遊戲正在另一個分頁進行。點一下，回到這裡繼續玩。', 'info', 3_600_000); } return; } checkProgress(); refreshStats(); if (++ticks % 16 === 0) { save(); cloud?.tick(); if (cloud?.choice && cloud.choice !== asked && !activeModal && !mapOpen && !sheet && tab === 'home' && Date.now() - touchedAt > 4000) { asked = cloud.choice; openCloud(); } } }, 250);
 })();
 window.addEventListener('resize', () => refreshInsets(true)); window.addEventListener('pagehide', () => { if (!replacingStorage && !elsewhere()) { checkProgress(); save(); } });

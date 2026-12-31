@@ -28,8 +28,9 @@ const PROBLEMS = {
 export class CloudSave {
   // keep(): put the island on this device now. adopt(state, done): play on from this save instead, or from nothing when it is null; done() once it is on the device.
   // changed(): something to show is different. tell(words): something the player did not ask for has happened. holds(): this tab is the one being played.
-  constructor({ state, adopt, changed, keep = () => {}, tell = () => {}, holds = () => true }) {
-    Object.assign(this, { state, adopt, changed, keep, tell, holds, stage: 'out', user: null, problem: '', choice: null, busy: false, erased: false, full: false, backend: null, ready: false, tried: 0, looked: 0, ticked: 0, failures: 0, link: readLink() });
+  // bring(): fetch the code that talks to Firebase. renew(anyway): put this page in the hands of the version that is online now, when it is another one; true when the page is about to load again.
+  constructor({ state, adopt, changed, keep = () => {}, tell = () => {}, holds = () => true, bring = () => import.meta.env.VITE_CLOUD === 'off' ? Promise.reject(new Error('No cloud in this build')) : import('./firebase.js'), renew = async () => false }) {
+    Object.assign(this, { state, adopt, changed, keep, tell, holds, bring, renew, missed: false, stage: 'out', user: null, problem: '', choice: null, busy: false, erased: false, full: false, backend: null, ready: false, tried: 0, looked: 0, ticked: 0, failures: 0, link: readLink() });
     // Nothing was new when the page closed. A newer version of the game may read the same island a little differently; that is not news either.
     if (this.link?.clean) this.link = { ...this.link, mark: mark(state) };
   }
@@ -50,13 +51,19 @@ export class CloudSave {
   away(error) { if (error) console.warn('Cloud save:', error); this.busy = false; this.failures++; this.full = error?.code === 'resource-exhausted'; this.tried = Date.now(); this.set('away'); }
 
   // Fetches Firebase ahead of the click: a browser only lets a window open straight from one.
-  load() {
-    if (import.meta.env.VITE_CLOUD === 'off') return Promise.reject(new Error('No cloud in this build'));
-    this.loading ??= import('./firebase.js').then(backend => {
-      this.backend = backend; setTimeout(() => { if (!this.ready) this.set(this.stage, '連 Google 連得很慢。可以先繼續玩，或重新整理網頁再試。'); }, SLOW_MS);
+  // asked: the player is waiting for it, so the page may load again if that is what it takes.
+  load(asked = false) {
+    this.loading ??= this.fetchBackend(asked).then(backend => {
+      this.backend = backend; const slow = setTimeout(() => { if (!this.ready) this.set(this.stage, '連 Google 連得很慢。可以先繼續玩，或重新整理網頁再試。'); }, SLOW_MS); slow.unref?.();
       return new Promise(resolve => backend.watchUser(user => { this.met(user); resolve(); }));
-    }).catch(error => { this.loading = null; this.failures++; this.tried = Date.now(); this.set(this.stage, '現在連不上。請檢查網路，或重新整理網頁再試。'); throw error; });
+    }).catch(error => { this.loading = null; this.failures++; this.tried = Date.now(); this.set(this.stage, navigator.onLine ? '登入功能載不進來。請再試一次；還是不行的話，請關掉擋廣告的功能，再重新整理網頁。' : '現在沒有網路。連上網路後再試一次。'); throw error; });
     return this.loading;
+  }
+  // Every version of the game has its own file for this, and only the newest is online: a page opened before an update asks for one that is gone.
+  // Asking again gets the same answer, in Safari without even asking, so what helps is loading the page again.
+  async fetchBackend(asked) {
+    try { return await this.bring(); }
+    catch (error) { const again = this.missed; this.missed = true; if (asked && navigator.onLine && await this.renew(again).catch(() => false)) return new Promise(() => {}); throw error; }
   }
   // Firebase says who is signed in: at the start, and when that changes, in another tab too.
   met(user) {
