@@ -29,7 +29,7 @@ export function regionMaterial(options = {}) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 place; uniform float alive[${REGION_COUNT}];`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         float here = alive[int(place.x + .5)], reach = smoothstep(place.y * .82, place.y * .82 + .18, here), pale = dot(color.rgb, vec3(.3, .5, .2));
-        vColor.rgb = mix(mix(vec3(.80, .77, .68), vec3(.93, .91, .84), pale), vColor.rgb, reach);`);
+        vColor.rgb = mix(mix(vec3(.40, .56, .56), vec3(.60, .77, .70), pale), vColor.rgb, reach);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * .08;');
   };
   return material;

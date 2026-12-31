@@ -76,6 +76,20 @@ test('牠們不會疊在一起，不會穿過灌木和岩石，不會走進水�
   for (const [what, counts, most] of [['疊在別隻身上', together, .06], ['站在灌木或岩石裡', inside, .02], ['走進水裡', swims, .01]]) for (const [id, n] of Object.entries(counts)) assert.ok(n / all[id] < most, `${id} ${what} ${(n / all[id] * 100).toFixed(1)}%`);
 });
 
+test('鮭魚和海龜邊游邊轉彎：不會在原地打轉，擠在一起時也不會疊著游', () => {
+  world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), dt = 1 / 20, SECONDS = 180;
+  for (const [home, id] of [['spring-creek', 'salmon'], ['turtle-shore', 'turtle']]) {
+    const crowd = new Crowd(list), trace = new Map(); crowd.sync({ [home]: 5 }); crowd.focus.set(SITES[home].x, SITES[home].floor, SITES[home].z); let spins = 0, over = 0;
+    for (let f = 0; f < SECONDS / dt; f++) {
+      crowd.update(dt); const all = crowd.all.filter(c => c.id === id && (id === 'salmon' || c.mode === 'swim'));
+      // A turn of 100 degrees has to take it at least a sixth of its own length along.
+      for (const c of all) { const t = trace.get(c) ?? []; trace.set(c, t); const was = t.at(-1), now = { x: c.at.x, z: c.at.z, h: c.heading, sum: was ? was.sum + wrap(c.heading - was.h) : 0 }; t.push(now); if (t.length > 200) t.shift(); const from = t.findLast(e => Math.abs(now.sum - e.sum) > 1.745); if (from && Math.hypot(now.x - from.x, now.z - from.z) < c.length * .16) { spins++; t.length = 0; } }
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (gapOf(strip(all[i]), strip(all[j])).gap < -.05 && Math.abs(all[i].at.y - all[j].at.y) < 1) over += dt;
+    }
+    assert.equal(spins, 0, `${id} spins on the spot`); assert.ok(over < SECONDS * .03, `${id} overlap for ${over.toFixed(1)} s`);
+  }
+});
+
 test('新來的鳥從島外一隻接一隻飛進來，停到為牠種的樹上', () => {
   world.alive.value.fill(1); world.growth.value.fill(13); const list = plan(), crowd = new Crowd(list), dt = 1 / 20; crowd.sync(Object.fromEntries(SITE_ORDER.map(id => [id, 1]))); assert.ok(crowd.all.every(c => !['magpie', 'barbet', 'eagle', 'pheasant'].includes(c.id)), 'no bird before a tree');
   for (const [key, spot] of list.places) {

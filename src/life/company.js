@@ -23,6 +23,8 @@ export const settled = c => !c.gone && !c.key.startsWith('hatchling') && !c.airb
 // These keep to lanes of their own and never stop.
 const LANES = new Set(['dolphin', 'whale']);
 const settledWet = c => c.wet || c.id === 'salmon';
+// These steer clear by themselves and never stop to turn: see swimTo.
+const glides = c => c.id === 'salmon' || c.id === 'turtle' && (c.mode === 'swim' || c.mode === 'in');
 export class Company {
   constructor(crowd) { this.crowd = crowd; this.list = []; this.coming = []; }
   // Once a frame: who is where.
@@ -41,7 +43,7 @@ export class Company {
   clear(c, goal) { const way = { ax: c.at.x, az: c.at.z, bx: goal.x, bz: goal.z, r: c.radius }; return this.list.every(({ c: o, s }) => o === c || Math.abs(o.at.y - c.at.y) > 1.6 || gapOf(way, s).gap > .05); }
   // After `c` has moved: if that brought it up against somebody, it stops where it was (or only turns). `blocked` counts how long it has been held up.
   check(c, was) {
-    if (!settled(c) || c.spring || LANES.has(c.id)) { c.blocked = 0; return; } const mine = this.list.find(e => e.c === c); if (!mine) return; const except = c.step?.act === 'pick' || c.step?.turn === 'friend' || c.step?.go === 'friend' && c.step.gap && c.goal && Math.hypot(c.goal.x - c.at.x, c.goal.z - c.at.z) < .9 ? c.mate : null; let now = strip(c), old = null, held = false;
+    if (!settled(c) || c.spring || LANES.has(c.id) || glides(c)) { c.blocked = 0; c.held = false; const own = glides(c) && this.list.find(e => e.c === c); if (own) own.s = strip(c); return; } const mine = this.list.find(e => e.c === c); if (!mine) return; const except = c.step?.act === 'pick' || c.step?.turn === 'friend' || c.step?.go === 'friend' && c.step.gap && c.goal && Math.hypot(c.goal.x - c.at.x, c.goal.z - c.at.z) < .9 ? c.mate : null; let now = strip(c), old = null, held = false;
     const bumps = (s, before) => this.list.some(({ c: o, s: t }) => { if (o === c || o === except || Math.abs(o.at.x - c.at.x) > 7 || Math.abs(o.at.z - c.at.z) > 7 || Math.abs(o.at.y - c.at.y) > 1.6) return false; const g = gapOf(s, t).gap; return g < (settledWet(c) ? .30 : .07) && g < gapOf(before, t).gap - 1e-5; });
     if (!(c.passing > 0) && bumps(now, old = mine.s)) { held = true; const turned = strip(c, was.x, was.z, c.heading); let x = was.x, z = was.z;
       if (settledWet(c) || c.id === 'spoonbill' || !bumps(turned, old)) { now = turned; c.speed *= .5; c.hold = .15; } else {

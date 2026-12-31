@@ -462,11 +462,12 @@ async function adoptSave(next, done) {
   for (const [key, photo] of Object.entries(state.photos)) if (next.photos[key]?.takenAt !== photo.takenAt) await pictures.drop(key); for (const [id, pair] of Object.entries(state.pairs)) if (next.pairs[id]?.takenAt !== pair.takenAt) await pictures.drop(`pair:${id}`);
   try { sessionStorage.setItem('taiwan-life-moved', '1'); } catch { /* only a message */ } location.reload();
 }
+// The address is new each time, or the service worker would answer with the page it keeps.
 // Loads the page again when another version is online than the one running here, and comes back to the sign-in window. Not twice in a minute, and never when the island could not be saved.
 const RENEWED_KEY = 'taiwan-life-renewed';
 async function renewPage(anyway) {
   if (Date.now() - Number(sessionStorage.getItem(RENEWED_KEY) ?? 0) < 60_000) return false;
-  const page = await fetch(location.pathname, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (!page.ok) return false;
+  const page = await fetch(`${location.pathname}?fresh=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (!page.ok) return false;
   if (!anyway && (await page.text()).includes(new URL(import.meta.url).pathname.split('/').pop())) return false;
   if (replacingStorage) return false; if (!elsewhere()) { save(); if (!saving) return false; }
   sessionStorage.setItem(RENEWED_KEY, Date.now()); sessionStorage.setItem('taiwan-life-signing-in', '1'); location.reload(); return true;

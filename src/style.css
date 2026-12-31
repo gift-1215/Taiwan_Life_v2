@@ -478,7 +478,7 @@ button .icon { pointer-events: none; }
   .topbar { top: calc(8px + var(--safe-top)); justify-items: start; padding-left: var(--left-edge); }
   .brand { display: none; }
   .not-started .brand { display: flex; }
-  .wallet { width: min(276px, 69vw); grid-template-columns: 1.22fr 1fr; gap: 5px; }
+  .wallet { width: min(284px, 72.5vw); grid-template-columns: 1.42fr 1fr; gap: 5px; }
   .currency { grid-template-columns: 24px max-content minmax(0, 1fr); grid-template-areas: "icon total total" "icon label rate"; padding: 4px 8px 4px 6px; column-gap: 5px; border-radius: 13px; }
   .currency-name { align-self: end; font-size: 12px; line-height: 1.25; }
   .currency:last-child .currency-rate { display: none; }
@@ -516,7 +516,7 @@ button .icon { pointer-events: none; }
   .shutter-row { gap: 9px; }
   .shutter-row .tool.labelled { min-width: 64px; }
   .coach p { font-size: 14px; }
-  .toast-root { bottom: calc(var(--bar) + 26px + var(--safe-bottom)); }
+  .toast-root { left: var(--left-edge); right: 74px; width: auto; transform: none; bottom: calc(var(--bar) + 26px + var(--safe-bottom)); }
   .celebrate { top: calc(70px + var(--safe-top)); width: calc(100% - 24px); }
   .camera > .printer { width: 96px; bottom: calc(168px + var(--safe-bottom)); }
   .modal { padding: 15px; }
